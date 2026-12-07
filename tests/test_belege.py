@@ -101,6 +101,9 @@ class Aussagen(unittest.TestCase):
         self.assertEqual(self.arten("`docs/plan.md` ist erstellt."), [])
         self.assertEqual(self.arten("`plan.md` ist erstellt."), [])  # liegt tiefer im Projekt
         self.assertEqual(self.arten("Die Datei `README.md` wird im nächsten Schritt erstellt."), [])  # Zukunft
+        self.assertEqual(self.arten("Der Release-Branch `release/4.20.0` ist angelegt."), [])  # ein Zweig
+        self.assertEqual(self.arten("Das Tag `v1.10.0` ist erstellt."), [])
+        self.assertEqual(self.arten("Ich habe `daten/export.mp3` angelegt."), ["Datei"])  # Ziffer in der Endung
 
     def test_ohne_behauptung_wird_das_protokoll_nicht_gelesen(self):
         self.assertEqual(belege.pruefe("Fertig, schau es dir an.", "/gibt/es/nicht.jsonl", self.projekt), [])
