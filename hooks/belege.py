@@ -93,7 +93,8 @@ ARTEN = [
     ),
 ]
 ANGELEGT = re.compile(r"\b(angelegt|erstellt|geschrieben|hinzugefügt|created|added|wrote)\b", re.I)
-DATEINAME = re.compile(r"`([\w./\\-]+\.[A-Za-z0-9]{1,6})`")
+# die Endung braucht einen Buchstaben: `release/4.20.0` und `v1.10.0` sind Zweige und Versionen, keine Dateien
+DATEINAME = re.compile(r"`([\w./\\-]+\.(?=\d*[A-Za-z])[A-Za-z0-9]{1,6})`")
 ALLE_BEHAUPTUNGEN = re.compile("|".join([a[1].pattern for a in ARTEN] + [ANGELEGT.pattern]), re.I)
 
 

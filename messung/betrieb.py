@@ -26,6 +26,17 @@ from bericht import bericht, lade  # noqa: E402
 
 TAGEBUCH = Path(".polier") / "bautagebuch.jsonl"
 AB_IMMER = 5  # so oft muss dieselbe Rückfrage erlaubt worden sein, bevor sie als entbehrlich gilt
+# shortcut: Wortlaut von Claude Code, ein eigenes Feld gibt es dafür nicht. Ändert er sich, zählt ein
+# unterbrochener Aufruf wieder als abgelehnt.
+UNTERBROCHEN = b"stopped while running"
+# toolDenialKind -> Ausgang. Alles andere (etwa automode-blocked) hat die Rückfrage selbsttätig abgelehnt.
+AUSGANG = {
+    "erlaubt": "erlaubt",
+    "user-rejected": "abgelehnt",
+    "interrupted": "unterbrochen",
+    "cancelled": "unterbrochen",
+    "permission-rule": "von Claude Code gesperrt",  # dessen eigene Regel, unabhängig von der Rückfrage
+}
 
 
 def tagebuch_zu(ordner):
@@ -76,6 +87,8 @@ def ausgaenge(historie, gesucht):
                 art = eintrag.get("toolDenialKind")
                 if not art and eintrag.get("toolUseResult") == "User rejected tool use":
                     art = "user-rejected"  # ältere Protokolle kennen toolDenialKind noch nicht
+                if art == "user-rejected" and UNTERBROCHEN in zeile:
+                    art = "interrupted"  # lief schon und wurde gestoppt: keine Antwort auf die Rückfrage
                 for teil in teile if isinstance(teile, list) else []:
                     if isinstance(teil, dict) and teil.get("type") == "tool_result":
                         gefunden[teil.get("tool_use_id")] = art or "erlaubt"
@@ -86,9 +99,7 @@ def ausgang(eintrag, gefunden):
     art = gefunden.get(eintrag.get("aufruf"))
     if not art:
         return "offen"  # Eintrag ohne Aufruf (vor Version 1.5) oder Protokoll nicht mehr da
-    if art == "erlaubt":
-        return "erlaubt"
-    return "abgelehnt" if art == "user-rejected" else "automatisch abgelehnt"
+    return AUSGANG.get(art, "automatisch abgelehnt")
 
 
 def auswertung(historie, projekte=(), tage=0):
@@ -125,7 +136,10 @@ def auswertung(historie, projekte=(), tage=0):
     je_schranke = defaultdict(Counter)
     for e in fragen:
         je_schranke[str(e["schranke"])][ausgang(e, gefunden)] += 1
-    zeilen.append("Rückfragen und ihr Ausgang (abgelehnt: hat etwas Ungewolltes verhindert; erlaubt: Bestätigung):")
+    zeilen.append(
+        "Rückfragen und ihr Ausgang (abgelehnt: hat etwas Ungewolltes verhindert; erlaubt: Bestätigung; "
+        "unterbrochen und von Claude Code gesperrt: sagt nichts über die Rückfrage):"
+    )
     for schranke, zaehler in sorted(je_schranke.items(), key=lambda paar: -sum(paar[1].values())):
         teile = ", ".join(f"{n} {art}" for art, n in zaehler.most_common())
         zeilen.append(f"  {schranke[:28]:28} {sum(zaehler.values()):>4}: {teile}")
@@ -134,7 +148,8 @@ def auswertung(historie, projekte=(), tage=0):
     je_grund = defaultdict(Counter)
     for e in fragen:
         je_grund[(str(e["schranke"]), str(e.get("grund", ""))[:100])][ausgang(e, gefunden)] += 1
-    immer = [(z["erlaubt"], s, g) for (s, g), z in je_grund.items() if z["erlaubt"] >= AB_IMMER and len(z) == 1]
+    nie = lambda z: not z["abgelehnt"] and not z["automatisch abgelehnt"]  # noqa: E731
+    immer = [(z["erlaubt"], s, g) for (s, g), z in je_grund.items() if z["erlaubt"] >= AB_IMMER and nie(z)]
     zeilen.append(
         f"Immer erlaubt (mindestens {AB_IMMER} Mal, nie abgelehnt): Kandidaten zum Lockern, etwa über "
         "POLIER_VERTRAUTE_HOSTS oder ein Muster in .polier/umfang.txt"

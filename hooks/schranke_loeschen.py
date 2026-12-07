@@ -437,8 +437,10 @@ def _git_befehl(teil):
                 )
             if not _zweig_enthalten(cwd, zweig):
                 return "ask", _t(
-                    f"git branch -D {zweig}: der Zweig hat Inhalte, die in keinem Hauptzweig stecken",
-                    f"git branch -D {zweig}: the branch has content that is in no main branch",
+                    f"git branch -D {zweig}: der Zweig hat Inhalte, die in keinem Hauptzweig stecken. Wurde er "
+                    "auf dem Server gemergt, vorher 'git fetch' ausführen",
+                    f"git branch -D {zweig}: the branch has content that is in no main branch. If it was merged "
+                    "on the server, run 'git fetch' first",
                 )
     if art == "stash":
         return "ask", _t(

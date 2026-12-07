@@ -60,6 +60,15 @@ class Betrieb(unittest.TestCase):
         self.assertIn("2 von 2 Sitzungen wollten mit roten Kriterien aufhören, 1 davon endeten grün", text)
         self.assertIn("laden", text.splitlines()[-1])
 
+    def test_unterbrechung_und_sperre_durch_claude_code_sind_keine_ablehnung(self):
+        frage = {"schranke": "Löschen", "urteil": "ask", "modus": "scharf", "sitzung": "s1", "zeit": "2026-12-06T19:43"}
+        self.tagebuch([{**frage, "aufruf": a} for a in ("u1", "u2", "u3")])
+        gestoppt = ergebnis("u1", "user-rejected")
+        gestoppt["message"]["content"][0]["content"] = "This call was stopped while running, not refused."
+        self.protokoll("s1", [gestoppt, ergebnis("u2", "permission-rule"), ergebnis("u3", "user-rejected")])
+        text = betrieb.auswertung(self.historie)
+        self.assertIn("3: 1 unterbrochen, 1 von Claude Code gesperrt, 1 abgelehnt", text)
+
     def test_immer_erlaubte_rueckfragen_werden_kandidaten(self):
         frage = {"schranke": "Deploy", "urteil": "ask", "modus": "scharf", "sitzung": "s1", "zeit": "2026-12-04T10:00"}
         oft = [{**frage, "grund": "ssh auf server.example", "aufruf": f"a{n}"} for n in range(betrieb.AB_IMMER)]
