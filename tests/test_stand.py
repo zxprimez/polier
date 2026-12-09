@@ -1,6 +1,7 @@
 """Prüft den Stand aus Notizen: Auswahl, Auszug, Grenzen und die Weitergabe beim Sitzungsstart."""
 
 import os
+import shutil
 import sys
 import time
 import unittest
@@ -104,9 +105,11 @@ class Stand(Projekt):
     def test_arbeit_in_repos_unter_dem_projektordner_zaehlt(self):
         self.schreibe("notizen/UEBERGABE.md", "## Stand\n- alter Stand\n")
         self.alt("notizen/UEBERGABE.md", 40)
-        self.assertIn("alter Stand", stand.stand(str(self.projekt)))  # ohne Git weiß niemand, ob er überholt ist
-        (self.projekt / "app" / ".git" / "logs").mkdir(parents=True)
-        (self.projekt / "app" / ".git" / "logs" / "HEAD").write_text("x\n", encoding="utf-8")
+        shutil.rmtree(self.projekt / ".git")  # der Projektordner selbst ist kein Repo, app/ darunter schon
+        self.schreibe("app/.git/logs/HEAD")
+        self.alt("app/.git/logs/HEAD", 40)
+        self.assertIn("alter Stand", stand.stand(str(self.projekt)))  # seit der Notiz ist nichts passiert
+        self.schreibe("app/.git/worktrees/eins/logs/HEAD")  # gearbeitet wird in einem Worktree
         self.assertIsNone(stand.stand(str(self.projekt)))
 
     def test_eigene_pfade_auch_ausserhalb_des_projekts(self):
