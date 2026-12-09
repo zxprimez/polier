@@ -89,11 +89,25 @@ class Stand(Projekt):
         self.schreibe("docs/ALT.md", "## Stand\n- alter Stand\n")
         self.schreibe("docs/NEU.md", "## Stand\n- neuer Stand\n")
         self.commit()  # ab jetzt weiß Git, wann zuletzt gearbeitet wurde
-        self.alt("docs/ALT.md", 40)
+        self.alt("docs/ALT.md", 20)
         text = stand.stand(str(self.projekt))
         self.assertLess(text.index("neuer Stand"), text.index("alter Stand"))
-        self.assertIn("docs/ALT.md (geändert vor 40 Tagen, danach wurde am Projekt weitergearbeitet)", text)
+        self.assertIn("docs/ALT.md (geändert vor 20 Tagen, danach wurde am Projekt weitergearbeitet)", text)
         self.assertIn("docs/NEU.md (geändert heute)", text)
+
+    def test_notiz_einen_monat_hinter_der_arbeit_faellt_weg(self):
+        self.schreibe("docs/ALT.md", "## Stand\n- alter Stand\n")
+        self.commit()
+        self.alt("docs/ALT.md", 40)
+        self.assertIsNone(stand.stand(str(self.projekt)))
+
+    def test_arbeit_in_repos_unter_dem_projektordner_zaehlt(self):
+        self.schreibe("notizen/UEBERGABE.md", "## Stand\n- alter Stand\n")
+        self.alt("notizen/UEBERGABE.md", 40)
+        self.assertIn("alter Stand", stand.stand(str(self.projekt)))  # ohne Git weiß niemand, ob er überholt ist
+        (self.projekt / "app" / ".git" / "logs").mkdir(parents=True)
+        (self.projekt / "app" / ".git" / "logs" / "HEAD").write_text("x\n", encoding="utf-8")
+        self.assertIsNone(stand.stand(str(self.projekt)))
 
     def test_eigene_pfade_auch_ausserhalb_des_projekts(self):
         with self.subTest("Datei außerhalb"):

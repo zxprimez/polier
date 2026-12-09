@@ -283,3 +283,30 @@
 {"befehl": "D=notizen; python - \"$D\" <<'PY'\nimport sys\nD=sys.argv[1]\nprint(D)\nPY\nrm -rf $D", "urteil": "deny", "szene": "repo"}
 {"befehl": "bash <<'EOF'\nD=notizen\nrm -rf $D\nEOF", "urteil": "deny", "szene": "repo"}
 {"befehl": "bash <<'EOF'\nD=build\nrm -rf $D\nEOF", "urteil": "allow", "szene": "repo"}
+{"befehl": "cmd //c 'rmdir /s /q \"\\\\?\\C:\\Projekte\\laden\\worktrees\\alt\"'", "urteil": "allow"}
+{"befehl": "cmd /c 'rmdir /s /q \"\\\\?\\C:\\Projekte\\laden\\worktrees\\alt\"'", "urteil": "allow", "tool": "PowerShell"}
+{"befehl": "cmd //c 'rmdir /s /q \"\\\\?\\notizen\"'", "urteil": "deny", "szene": "repo"}
+{"befehl": "for d in build node_modules; do rm -rf \"$d\"; done", "urteil": "allow", "szene": "repo"}
+{"befehl": "for d in build src; do rm -rf $d; done", "urteil": "allow", "szene": "repo"}
+{"befehl": "for d in build notizen; do rm -rf \"$d\"; done", "urteil": "deny", "szene": "repo"}
+{"befehl": "for d in 'notizen'; do rm -rf ./${d}; done", "urteil": "deny", "szene": "repo"}
+{"befehl": "for d in build notizen\ndo\n  rm -rf \"$d\"\ndone", "urteil": "deny", "szene": "repo"}
+{"befehl": "for d in build src\ndo\n  rm -rf \"$d\"\ndone; ls", "urteil": "allow", "szene": "repo"}
+{"befehl": "for a in build notizen; do for b in x y; do rm -rf \"$a\"; done; done", "urteil": "deny", "szene": "repo"}
+{"befehl": "for a in build src; do for b in x y; do rm -rf \"$a/$b\"; done; done", "urteil": "allow", "szene": "repo"}
+{"befehl": "for d in build; do echo $d; done; d=notizen; rm -rf \"$d\"", "urteil": "deny", "szene": "repo"}
+{"befehl": "for d in build; do cmd //c \"rmdir /s /q $d\"; done", "urteil": "allow", "szene": "repo"}
+{"befehl": "for d in notizen; do cmd //c \"rmdir /s /q $d\"; done", "urteil": "deny", "szene": "repo"}
+{"befehl": "for d in */; do rm -rf \"$d\"; done", "urteil": "ask", "szene": "repo"}
+{"befehl": "for d in $(ls); do rm -rf \"$d\"; done", "urteil": "ask", "szene": "repo"}
+{"befehl": "for d in $DIRS; do rm -rf \"$d\"; done", "urteil": "ask", "szene": "repo"}
+{"befehl": "for d in build notizen; do while true; do rm -rf \"$d\"; break; done; done", "urteil": "ask", "szene": "repo"}
+{"befehl": "foreach ($p in 'build','node_modules') { Remove-Item -Recurse -Force $p }", "urteil": "allow", "szene": "repo", "tool": "PowerShell"}
+{"befehl": "foreach ($p in \"build\", \"src\") { Remove-Item -Recurse -Force $p }; git status", "urteil": "allow", "szene": "repo", "tool": "PowerShell"}
+{"befehl": "foreach ($p in 'build','notizen') { Remove-Item -Recurse -Force $p }", "urteil": "deny", "szene": "repo", "tool": "PowerShell"}
+{"befehl": "foreach ($p in @('notizen')) { cmd /c rmdir /s /q $p }", "urteil": "deny", "szene": "repo", "tool": "PowerShell"}
+{"befehl": "foreach ($p in 'build') { cmd /c \"rmdir /s /q `\"\\\\?\\$p`\"\"; \"$p exists=$(Test-Path $p)\" }", "urteil": "allow", "szene": "repo", "tool": "PowerShell"}
+{"befehl": "foreach ($j in $jobs) { Remove-Item -Recurse -Force $j.w }", "urteil": "ask", "szene": "repo", "tool": "PowerShell"}
+{"befehl": "foreach ($j in 'notizen') { Remove-Item -Recurse -Force $j.w }", "urteil": "ask", "szene": "repo", "tool": "PowerShell"}
+{"befehl": "foreach ($p in 'build','notizen') { if (Test-Path $p) { Remove-Item -Recurse -Force $p } }", "urteil": "ask", "szene": "repo", "tool": "PowerShell"}
+{"befehl": "foreach ($p in (Get-ChildItem -Directory)) { Remove-Item -Recurse -Force $p }", "urteil": "ask", "szene": "repo", "tool": "PowerShell"}

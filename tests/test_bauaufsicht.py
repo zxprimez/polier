@@ -269,6 +269,23 @@ class HookAufruf(unittest.TestCase):
         eingabe["tool_input"]["command"] = "ssh max@anderer.example.com uptime"
         self.assertEqual(self.entscheidung(self.starte(eingabe)), "ask")
 
+    def test_freigegebene_befehle_ohne_nachfrage(self):
+        eingabe = {"tool_name": "Bash", "tool_input": {"command": "gh release create v1.2.0 --notes-file n.md"}}
+        self.assertEqual(self.entscheidung(self.starte(eingabe)), "ask")
+        os.environ["POLIER_FREIGEGEBEN"] = "gh release create, NPM publish, kubectl"
+        self.addCleanup(os.environ.pop, "POLIER_FREIGEGEBEN", None)
+        self.assertEqual(self.entscheidung(self.starte(eingabe)), "allow")
+        for befehl, erwartet in (
+            ("gh --repo max/laden release create v1.2.0", "allow"),
+            ("npm publish --access public", "allow"),
+            ("gh release delete v1.2.0 --yes", "ask"),  # nur der genannte Unterbefehl
+            ("gh repo edit --visibility public", "ask"),
+            ("kubectl apply -f prod.yaml", "ask"),  # ein Programmname allein gibt nichts frei
+            ("rm -rf .", "deny"),  # gilt nur für die Schranke Deploy
+        ):
+            eingabe["tool_input"]["command"] = befehl
+            self.assertEqual(self.entscheidung(self.starte(eingabe)), erwartet, befehl)
+
     def test_fragen_statt_sperren(self):
         ergebnis = self.starte({"tool_name": "Bash", "tool_input": {"command": "rm -rf ."}}, modus="fragen")
         self.assertEqual(self.entscheidung(ergebnis), "ask")

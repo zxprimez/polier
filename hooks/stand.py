@@ -97,11 +97,24 @@ def kandidaten(projekt):
 
 
 def letzte_arbeit(projekt):
-    """Wann zuletzt committet oder der Zweig gewechselt wurde. None ohne Git oder in einem Worktree."""
+    """Wann zuletzt committet oder der Zweig gewechselt wurde. None ohne Git oder in einem Worktree.
+
+    Ein Projektordner ohne eigenes Repo, aber mit Repos direkt darunter (app/, server/), zählt deren jüngstes.
+    """
     try:
         return os.path.getmtime(os.path.join(projekt, ".git", "logs", "HEAD"))
     except OSError:
-        return None
+        pass
+    zeiten = []
+    try:
+        for name in os.listdir(projekt):
+            try:
+                zeiten.append(os.path.getmtime(os.path.join(projekt, name, ".git", "logs", "HEAD")))
+            except OSError:
+                continue
+    except OSError:
+        pass
+    return max(zeiten, default=None)
 
 
 def alter(sekunden):
@@ -128,6 +141,8 @@ def stand(projekt, jetzt=None):
         if not zeilen:
             continue
         seit = jetzt - geaendert
+        if arbeit and arbeit - geaendert > 30 * TAG:
+            continue  # ein Monat Arbeit ohne die Notiz: das ist kein Stand mehr
         ueberholt = bool(arbeit and arbeit - geaendert > 14 * TAG)
         punkte += 2 * notiz + (3 if seit < 7 * TAG else 1 if seit < 30 * TAG else 0) - 3 * ueberholt
         funde.append((-punkte, seit, pfad, zeilen, ueberholt))
