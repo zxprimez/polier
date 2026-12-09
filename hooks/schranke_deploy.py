@@ -91,6 +91,20 @@ def _vertraut(p, args):
     return bool(hosts) and hosts <= vertraut
 
 
+def _freigegeben(p, al):
+    """True, wenn der Befehl in POLIER_FREIGEGEBEN steht, etwa "gh release create, npm publish".
+
+    Ein Eintrag braucht Programm und Unterbefehl: ein Programmname allein gäbe alles frei, was es kann.
+    """
+    w = [a for a in al if not a.startswith("-")]
+    for eintrag in os.environ.get("POLIER_FREIGEGEBEN", "").lower().split(","):
+        prog, sub = eintrag.split()[:1], eintrag.split()[1:]
+        # am Stück, aber nicht zwingend vorn: vor dem Unterbefehl kann der Wert einer Option stehen (--repo x)
+        if sub and prog == [p] and any(w[i : i + len(sub)] == sub for i in range(len(w))):
+            return True
+    return False
+
+
 def _ssh_befehl(args):
     i = 0
     while i < len(args) and args[i].startswith("-"):
@@ -167,7 +181,7 @@ def pruefe_teil(teil):
     p, args = basis(w[0]), w[1:]
     p = ALIASE.get(p.split("@")[0], p.split("@")[0]) if not p.startswith("@") else p  # vercel@latest
     al = [a.lower() for a in args]
-    if trockenlauf(al):
+    if trockenlauf(al) or _freigegeben(p, al):
         return None
     if p in ("ssh", "scp", "rsync", "sftp") and _vertraut(p, args):
         return None

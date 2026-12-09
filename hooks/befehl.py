@@ -91,12 +91,53 @@ def norm(pfad):
     pfad = pfad.strip()
     if os.name == "nt":
         pfad = pfad.replace("\\", "/")
-        if pfad.startswith("//?/"):
-            pfad = pfad[4:]
+        pfad = re.sub(r"^//?\?/", "", pfad)  # \\?\C:\x; in cmd //c '…' bleibt nach dem Entquoten nur \?\ übrig
         m = re.match(r"^/([a-zA-Z])(/.*)?$", pfad)
         if m:
             pfad = f"{m.group(1)}:{m.group(2) or '/'}"
     return pfad
+
+
+_WERT = r"'[^'\n]*'|\"[^\"$`\\\n]*\""
+# shortcut: Rumpf ohne innere Schleife, Heredoc und (bei foreach) ohne Klammern; alles andere bleibt stehen und fragt
+FOR = re.compile(
+    rf"\bfor\s+(\w+)\s+in((?:[ \t]+(?:{_WERT}|[^\s'\"$`*?\[\]{{}}()\\;|&<>]+))+)[ \t]*[;\n]\s*do\s"
+    r"((?:(?!\b(?:for|while|until)\s|<<).)*?)[;\n]\s*done\b",
+    re.S,
+)
+_WERT_PS = r"'[^'\n]*'|\"[^\"$`\n]*\""  # PowerShell kennt keinen Rückstrich als Fluchtzeichen
+FOREACH = re.compile(
+    rf"\bforeach\s*\(\s*\$(\w+)\s+in\s+@?\(?((?:\s*(?:{_WERT_PS})\s*,?)+)\)?\s*\)\s*\{{([^{{}}]*)\}}", re.I
+)
+MAX_DURCHLAEUFE = 20
+
+
+def entrolle(befehl, variablen):
+    """Schleifen über eine feste Liste ausschreiben: je Wert einmal der Rumpf, die Laufvariable als eigene Variable.
+
+    for p in 'a' 'b'; do rm -rf "$p"; done wird so prüfbar wie zwei einzelne Befehle.
+    """
+
+    def ersatz(m):
+        name, rumpf = m.group(1), m.group(3)
+        werte = re.findall(_WERT_PS if m.re is FOREACH else rf"{_WERT}|[^\s'\"]+", m.group(2))
+        if len(werte) > MAX_DURCHLAEUFE or len(werte) * len(rumpf) > MAX_DATEI:
+            return m.group(0)
+        if m.re is FOREACH and re.search(rf"\${name}[.\[]", rumpf):
+            return m.group(0)  # $p.Name ist eine Eigenschaft, kein Text
+        runden = []
+        for wert in werte:
+            neu = f"POLIERSCHLEIFE{len(variablen)}"
+            variablen[neu] = wert[1:-1] if wert[0] in "'\"" else wert
+            runden.append(re.sub(rf"(\$\{{?){name}\b", lambda t, neu=neu: t.group(1) + neu, rumpf))
+        return "; ".join(runden)
+
+    for _ in range(MAX_TIEFE):  # innere Schleifen zuerst
+        neu = FOREACH.sub(ersatz, FOR.sub(ersatz, befehl))
+        if neu == befehl:
+            break
+        befehl = neu
+    return befehl
 
 
 def sammle_variablen(befehl):
@@ -378,6 +419,7 @@ def zerlege(befehl, kontext, tiefe=0, herkunft=""):
 
     befehl = HERE_STRING.sub(merke, befehl)
     variablen = kontext.setdefault("variablen", {})
+    befehl = entrolle(befehl, variablen)
     variablen.update(sammle_variablen(befehl))
     teile, innen = zerlege_zeile(befehl)
     offen, vorher, eingabe = "", None, ""

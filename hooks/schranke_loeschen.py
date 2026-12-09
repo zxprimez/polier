@@ -181,6 +181,8 @@ def bewerte_ziel(ziel, teil):
         return None  # frisch angelegter Temp-Ordner
     if re.search(r"[$`%]", text) or "$" in teil.cwd:
         return unklar
+    if "POLIERSCHLEIFE" in ziel:
+        ziel = text  # ausgeschriebene Schleife: den Wert nennen, nicht den Hilfsnamen
     if os.name == "nt" and re.match(r"^/(tmp|var/tmp)(/|$)", text):
         return None  # Git Bash bildet /tmp auf den Temp-Ordner ab
     stuecke = (text.rstrip("/") or "/").split("/")

@@ -152,7 +152,7 @@ def auswertung(historie, projekte=(), tage=0):
     immer = [(z["erlaubt"], s, g) for (s, g), z in je_grund.items() if z["erlaubt"] >= AB_IMMER and nie(z)]
     zeilen.append(
         f"Immer erlaubt (mindestens {AB_IMMER} Mal, nie abgelehnt): Kandidaten zum Lockern, etwa über "
-        "POLIER_VERTRAUTE_HOSTS oder ein Muster in .polier/umfang.txt"
+        "POLIER_VERTRAUTE_HOSTS, POLIER_FREIGEGEBEN oder ein Muster in .polier/umfang.txt"
     )
     zeilen += [f"  {n:>4}x {s}: {g}" for n, s, g in sorted(immer, reverse=True)[:10]] or ["  keine"]
 
