@@ -97,23 +97,35 @@ def kandidaten(projekt):
 
 
 def letzte_arbeit(projekt):
-    """Wann zuletzt committet oder der Zweig gewechselt wurde. None ohne Git oder in einem Worktree.
+    """Wann zuletzt committet, der Zweig gewechselt oder etwas geholt wurde. None ohne Git oder in einem Worktree.
 
     Ein Projektordner ohne eigenes Repo, aber mit Repos direkt darunter (app/, server/), zählt deren jüngstes.
     """
+    repos = [projekt]
+    if not os.path.isdir(os.path.join(projekt, ".git")):
+        try:
+            repos = [os.path.join(projekt, name) for name in os.listdir(projekt)]
+        except OSError:
+            repos = []
+    return max((z for z in map(_protokolle, repos) if z), default=None)
+
+
+def _protokolle(repo):
+    """Jüngste Änderung an den Ref-Protokollen. Commits aus Worktrees stehen nicht im HEAD-Protokoll des Repos."""
+    git = os.path.join(repo, ".git")
+    wurzeln = [os.path.join(git, "logs")]
     try:
-        return os.path.getmtime(os.path.join(projekt, ".git", "logs", "HEAD"))
+        wurzeln += [os.path.join(git, "worktrees", name, "logs") for name in os.listdir(os.path.join(git, "worktrees"))]
     except OSError:
         pass
     zeiten = []
-    try:
-        for name in os.listdir(projekt):
-            try:
-                zeiten.append(os.path.getmtime(os.path.join(projekt, name, ".git", "logs", "HEAD")))
-            except OSError:
-                continue
-    except OSError:
-        pass
+    for wurzel in wurzeln:
+        for ordner, _, dateien in os.walk(wurzel):
+            for name in dateien:
+                try:
+                    zeiten.append(os.path.getmtime(os.path.join(ordner, name)))
+                except OSError:
+                    continue
     return max(zeiten, default=None)
 
 
