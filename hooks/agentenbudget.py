@@ -11,7 +11,8 @@ Eine laufende Kolonne zählt nicht: Dort sind parallele Subagenten der Auftrag.
 
 Derselbe Hook hängt in großen Projekten den Lageplan zum Auftrag an den Auftrag des Subagenten (mit_lageplan):
 Zwei Hooks am selben Aufruf laufen parallel, und nur einer darf die Eingabe ändern. Aus demselben Grund setzt er
-hier auch das Modell aus POLIER_SUBAGENTEN_MODELL und deckelt die Rollen-Agenten (wunschmodell).
+hier auch das Modell aus POLIER_SUBAGENTEN_MODELL und deckelt die Rollen-Agenten (wunschmodell), und er lenkt mit
+POLIER_HANDWERKER=an Subagenten ohne eigene Rolle zum Handwerker (als_handwerker).
 Nur Python-Standardbibliothek.
 """
 
@@ -161,6 +162,22 @@ def wunschmodell(daten):
     return wunsch
 
 
+def als_handwerker(daten):
+    """Ob dieser Subagent als Handwerker starten soll: POLIER_HANDWERKER=an und kein eigener Typ im Aufruf.
+
+    Ein general-purpose-Agent lädt beim Start jedes Werkzeugschema, die Skill-Liste und die Liste nachladbarer
+    Werkzeuge und schickt das bei jeder Anfrage mit: 71.000 Tokens in einer Sitzung mit Browser und MCP-Servern.
+    Der Handwerker hat eine feste Werkzeugliste und startet deutlich leichter. In der eigenen Historie kamen 89 %
+    von 437 general-purpose-Agenten mit dieser Liste aus. Eine Wortliste, die am Auftrag erkennen sollte, wer
+    Browser oder MCP braucht, nahm 235 Agenten ohne Not aus und lenkte trotzdem 7 falsch um: deshalb keine.
+    Was dem Handwerker fehlt, meldet er als offen.
+    """
+    eingabe = daten.get("tool_input")
+    if os.environ.get("POLIER_HANDWERKER", "").lower() != "an" or not isinstance(eingabe, dict):
+        return False
+    return str(eingabe.get("subagent_type") or "general-purpose") == "general-purpose"
+
+
 def main():
     try:
         daten = json.loads(sys.stdin.buffer.read().decode("utf-8"))
@@ -178,7 +195,10 @@ def main():
             "reads up from scratch. Only worth it for work that is truly independent.",
         )
     eingabe = mit_lageplan(daten, projekt)
-    modell = wunschmodell(daten)
+    modell = wunschmodell(daten)  # vor dem Umlenken: POLIER_SUBAGENTEN_MODELL gilt für den Typ, den Claude gewählt hat
+    if als_handwerker(daten):
+        eingabe = {**(eingabe or daten["tool_input"]), "subagent_type": "polier:handwerker"}
+        modell = modell or wunschmodell({**daten, "tool_input": eingabe})  # als Rolle nie teurer als die Sitzung
     if modell:
         eingabe = {**(eingabe or daten["tool_input"]), "model": modell}
     if eingabe:

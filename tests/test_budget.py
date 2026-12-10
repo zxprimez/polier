@@ -88,13 +88,13 @@ class Agentenbudget(Projekt):
 class Modellwahl(Projekt):
     """POLIER_SUBAGENTEN_MODELL: Subagenten ohne Modellangabe starten auf dem gewünschten, billigeren Modell."""
 
-    def eingabe_nach_hook(self, sitzung="claude-opus-5-5", wunsch="sonnet", **eingabe):
+    def eingabe_nach_hook(self, sitzung="claude-opus-5-5", wunsch="sonnet", handwerker="", **eingabe):
         pfad = self.projekt / "sitzung.jsonl"
         zeile = {"type": "assistant", "message": {"model": sitzung, "content": [{"type": "text", "text": "x"}]}}
         pfad.write_text(json.dumps(zeile, separators=(",", ":")) + "\n", encoding="utf-8")
         daten = {"tool_name": "Agent", "tool_use_id": "t1", "transcript_path": str(pfad)}
         daten["tool_input"] = {"prompt": "Bau die Kasse.", "description": "Kasse", **eingabe}
-        with mock.patch.dict(os.environ, {"POLIER_SUBAGENTEN_MODELL": wunsch}):
+        with mock.patch.dict(os.environ, {"POLIER_SUBAGENTEN_MODELL": wunsch, "POLIER_HANDWERKER": handwerker}):
             ausgabe = hook("agentenbudget.py", daten, self.projekt)
         return ausgabe and ausgabe["updatedInput"]
 
@@ -147,6 +147,36 @@ class Modellwahl(Projekt):
             self.assertIn(modell, STUFEN)
         dateien = {p.stem for p in agenten.glob("*.md")}
         self.assertEqual(dateien, {*ROLLEN, "gutachter"})
+
+    def test_jede_rolle_hat_eine_feste_werkzeugliste(self):
+        # Ohne Liste lädt ein Agent jedes Schema und die Skill-Liste: 71.000 statt 20.000 Tokens beim Start
+        for datei in (HOOKS.parent / "agents").glob("*.md"):
+            kopf = datei.read_text(encoding="utf-8").split("---")[1]
+            zeile = next((z for z in kopf.splitlines() if z.startswith("tools: ")), "")
+            werkzeuge = {w.strip() for w in zeile[7:].split(",")}
+            self.assertTrue({"Read", "Grep", "Glob"} <= werkzeuge, datei.name)
+            zu_viel = {w for w in werkzeuge if w in ("Skill", "Agent", "Task", "*") or w.startswith("mcp__")}
+            self.assertFalse(zu_viel, datei.name)
+
+    def test_handwerker_schalter_lenkt_nur_subagenten_ohne_eigene_rolle_um(self):
+        neu = self.eingabe_nach_hook(wunsch="", handwerker="an", subagent_type="general-purpose")
+        soll = {"prompt": "Bau die Kasse.", "description": "Kasse", "subagent_type": "polier:handwerker"}
+        self.assertEqual(neu, soll)
+        self.assertEqual(self.eingabe_nach_hook(wunsch="", handwerker="AN")["subagent_type"], "polier:handwerker")
+        for typ in ("Explore", "Plan", "fork", "polier:rechercheur", "polier:gutachter", "anderes:agent"):
+            self.assertIsNone(self.eingabe_nach_hook(wunsch="", handwerker="an", subagent_type=typ), typ)
+        for wert in ("", "aus", "ja"):
+            self.assertIsNone(self.eingabe_nach_hook(wunsch="", handwerker=wert, subagent_type="general-purpose"), wert)
+
+    def test_umgelenkter_handwerker_behaelt_die_modellregeln(self):
+        def start(**mehr):
+            return self.eingabe_nach_hook(handwerker="an", subagent_type="general-purpose", **mehr)
+
+        self.assertEqual(start(wunsch="sonnet")["model"], "sonnet")  # die Einstellung für den gewählten Typ gilt weiter
+        # als Rolle nie teurer als die Sitzung
+        self.assertEqual(start(wunsch="", sitzung="claude-sonnet-5-5")["model"], "sonnet")
+        self.assertNotIn("model", start(wunsch=""))  # auf Opus bleibt das Modell der Rolle
+        self.assertEqual(start(wunsch="", model="haiku")["model"], "haiku")  # ausdrücklich gewählt
 
 
 class Komprimierung(Projekt):
