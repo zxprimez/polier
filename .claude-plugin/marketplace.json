@@ -9,7 +9,7 @@
       "name": "polier",
       "source": "./",
       "description": "Foreman for Claude Code: writes a plan with you, stops commands that would destroy unsaved work, and only lets Claude report done once your criteria pass / Der Vorarbeiter für Claude Code: schreibt mit dir einen Bauplan, stoppt Befehle, die ungesicherte Arbeit zerstören würden, und lässt Claude erst fertig melden, wenn deine Kriterien grün sind.",
-      "version": "1.12.0",
+      "version": "1.12.1",
       "license": "Apache-2.0"
     }
   ]

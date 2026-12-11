@@ -82,6 +82,48 @@ class Betrieb(unittest.TestCase):
         self.assertNotIn("x Deploy: git push auf main", text)  # einmal abgelehnt: die Rückfrage hat ihren Zweck
         self.assertNotIn("x Deploy: npm publish", text)
 
+    def test_dauer_der_hooks_aus_den_protokollen(self):
+        def anhang(name, ms, aufruf, **mehr):
+            befehl = (
+                f'python3 "${{CLAUDE_PLUGIN_ROOT}}/hooks/{name}.py" || python "${{CLAUDE_PLUGIN_ROOT}}/hooks/{name}.py"'
+            )
+            hook = {"type": "hook_success", "command": befehl, "durationMs": ms, "toolUseID": aufruf, **mehr}
+            return {
+                "type": "attachment",
+                "cwd": "C:/arbeit/laden",
+                "timestamp": "2026-12-05T08:00:00.000Z",
+                "attachment": hook,
+            }
+
+        stop = anhang("abnahme_stop", 500, "s1")
+        summe = {"type": "system", "subtype": "stop_hook_summary", "toolUseID": "s1", "cwd": "C:/arbeit/laden"}
+        summe["hookInfos"] = [{"command": "callback"}, {"command": stop["attachment"]["command"], "durationMs": 520}]
+        self.protokoll(
+            "s1",
+            [
+                anhang("agentenbudget", 300, "a1"),
+                anhang("agentenbudget", 900, "a2"),
+                anhang("agentenbudget", 15200, "a3", timedOut=True),
+                anhang("fremd", 4000, "f1"),
+                anhang("x", 8700, "n1", command="command hook 4", hookName="PreToolUse:Agent"),
+                anhang("x", 140, "n2", command="command hook 2", hookName="PreToolUse:Bash"),
+                anhang("x", 999, "n3", command="command hook 1", hookName="PreToolUse:Read"),
+                anhang("x", 700, "n4", command="Lade etwas...", hookName="SessionStart:startup"),
+                {**anhang("agentenbudget", 9000, "m1"), "cwd": "C:/Users/x/AppData/Local/Temp/lauf"},
+                stop,
+                summe,
+            ],
+        )
+        genannt, ohne_namen, im_limit = betrieb.dauern(self.historie)
+        self.assertEqual(genannt, {"agentenbudget": [300, 900, 15200], "abnahme_stop": [520]})
+        self.assertEqual(ohne_namen, {"agentenbudget": [8700], "bauaufsicht": [140]})  # Read hat keinen Polier-Hook
+        self.assertEqual(im_limit, {(0, "agentenbudget"): 1})
+        zeilen = betrieb.dauer_zeilen(genannt, ohne_namen, im_limit)
+        self.assertIn("3: Median 900 ms, 95 % unter 15200 ms, 1 Mal ins Zeitlimit", zeilen[1])
+        self.assertIn("kann auch ein anderes Plugin sein", zeilen[3])
+        self.assertEqual(betrieb.dauern(self.historie, tage=1)[:2], ({}, {}))
+        self.assertEqual(betrieb.dauer_zeilen({}, {}, im_limit)[1::2], ["  keine", "  keine"])
+
     def test_ohne_tagebuch_und_mit_genanntem_projekt(self):
         self.assertIn("Kein Bautagebuch", betrieb.auswertung(self.historie))
         self.tagebuch([{"zeit": "2026-12-04T10:00:00", "schranke": "Deploy", "urteil": "ask", "modus": "scharf"}])

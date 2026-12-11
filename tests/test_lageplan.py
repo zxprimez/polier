@@ -1,6 +1,7 @@
 """Prüft den Lageplan (Karte des Codes) und was Subagenten beim Start mitbekommen."""
 
 import os
+import shutil
 import sys
 import unittest
 from unittest import mock
@@ -166,6 +167,37 @@ class ZumAuftrag(Projekt):
         for n in range(lageplan.AB):
             self.schreibe(f"kasse/beleg{n}.py", "def drucke_beleg():\n    pass\n")
         self.assertIsNone(lageplan.zum_auftrag(str(kleines), "Wo wird ein Beleg gedruckt?"))  # passt ganz
+
+    def test_index_spart_das_lesen_und_merkt_aenderungen(self):
+        auftrag = "Finde heraus, wo ein Beleg gedruckt wird."
+        ohne = lageplan.zum_auftrag(str(self.projekt), auftrag)
+        daten = self.projekt.parent / (self.projekt.name + "-daten")
+        self.addCleanup(shutil.rmtree, daten, True)
+        with mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": str(daten)}):
+            self.assertEqual(lageplan.zum_auftrag(str(self.projekt), auftrag), ohne)
+            self.assertEqual(len(list(daten.glob("lageplan-*.json"))), 1)
+            with mock.patch.object(lageplan, "namen", side_effect=AssertionError("liest trotz Index")):
+                self.assertEqual(lageplan.zum_auftrag(str(self.projekt), auftrag), ohne)
+            self.schreibe("lager/regal.py", "def drucke_beleg_ins_regal():\n    pass\n")
+            with mock.patch.object(lageplan, "namen", wraps=lageplan.namen) as gelesen:
+                self.assertIn("regal.py", lageplan.zum_auftrag(str(self.projekt), auftrag))
+            self.assertEqual(gelesen.call_count, 1)  # nur die geänderte Datei
+            next(daten.glob("lageplan-*.json")).write_text("kaputt", encoding="utf-8")
+            self.assertIn("regal.py", lageplan.zum_auftrag(str(self.projekt), auftrag))
+
+    def test_zeitbudget_bricht_ab_und_der_naechste_start_macht_weiter(self):
+        auftrag = "Finde heraus, wo ein Beleg gedruckt wird."
+        daten = self.projekt.parent / (self.projekt.name + "-daten")
+        self.addCleanup(shutil.rmtree, daten, True)
+        uhr = iter(range(1000))
+        with mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": str(daten)}):
+            with mock.patch.object(lageplan.time, "monotonic", side_effect=lambda: next(uhr)):
+                with mock.patch.object(lageplan, "ZEIT", 100):
+                    self.assertIsNone(lageplan.zum_auftrag(str(self.projekt), auftrag))  # 243 Dateien, Zeit für 100
+                    self.assertIsNone(lageplan.zum_auftrag(str(self.projekt), auftrag))
+                    self.assertIn("beleg.py", lageplan.zum_auftrag(str(self.projekt), auftrag))
+        with mock.patch.object(lageplan, "ZEIT", -1):
+            self.assertIsNone(lageplan.zum_auftrag(str(self.projekt), auftrag))  # ohne Index: kein Lageplan
 
     def test_hook_haengt_ihn_an_den_auftrag(self):
         eingabe = {

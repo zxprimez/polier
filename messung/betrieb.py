@@ -5,7 +5,8 @@ Die Projekte findet das Skript über die Arbeitsordner in der Claude-Code-Histor
 Sitzungsprotokoll das Ergebnis des Aufrufs. Abgelehnt heißt: Der Eingriff hat etwas verhindert, das du nicht
 wolltest. Erlaubt heißt: Er war eine gewollte Bestätigung oder unnötig.
 Rückfragen, die immer wieder mit demselben Grund kamen und nie abgelehnt wurden, nennt es als Kandidaten zum
-Lockern. Gelockert wird nichts von selbst. Lokal, ohne Netz, kostet keine Tokens.
+Lockern. Gelockert wird nichts von selbst. Dazu die Dauer der Hooks, wie Claude Code sie im Protokoll festhält.
+Lokal, ohne Netz, kostet keine Tokens.
 
 Aufruf: python messung/betrieb.py [--ordner ~/.claude/projects] [--tage 14] [Projektordner ...]
 """
@@ -13,7 +14,9 @@ Aufruf: python messung/betrieb.py [--ordner ~/.claude/projects] [--tage 14] [Pro
 import argparse
 import json
 import os
+import re
 import sys
+import time
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -23,6 +26,7 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "skills" / "bericht"))
 
 from bericht import bericht, lade  # noqa: E402
+from grundlast import messlauf  # noqa: E402
 
 TAGEBUCH = Path(".polier") / "bautagebuch.jsonl"
 AB_IMMER = 5  # so oft muss dieselbe Rückfrage erlaubt worden sein, bevor sie als entbehrlich gilt
@@ -37,6 +41,95 @@ AUSGANG = {
     "cancelled": "unterbrochen",
     "permission-rule": "von Claude Code gesperrt",  # dessen eigene Regel, unabhängig von der Rückfrage
 }
+
+
+HOOK = re.compile(r"/hooks/(\w+)\.py")
+VERDRAHTET = json.loads((REPO / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
+HOOKS = set(HOOK.findall(json.dumps(VERDRAHTET)))
+OHNE_NAMEN = "command hook"  # so nennt die Desktop-App einen Hook im Protokoll, den Befehl schreibt nur claude -p
+
+
+def polier_hook(stelle):
+    """Der Polier-Hook an einer Stelle wie PreToolUse:Agent oder SessionStart:compact, None wenn dort keiner hängt."""
+    ereignis, _, werkzeug = stelle.partition(":")
+    for gruppe in VERDRAHTET.get(ereignis, []):
+        if "matcher" not in gruppe or re.fullmatch(gruppe["matcher"], werkzeug):
+            return HOOK.search(gruppe["hooks"][0]["command"]).group(1)
+    return None
+
+
+def dauern(historie, tage=0):
+    """Dauern in ms aus den Sitzungsprotokollen: (je Polier-Hook, je Hook ohne Namen, Aufrufe im Zeitlimit).
+
+    Wo das Protokoll den Befehl nennt, ist der Hook sicher der von Polier. Wo es nur eine Nummer nennt, zählt der
+    Aufruf zu dem Polier-Hook, der an dieser Stelle hängt, kann aber auch der eines anderen Plugins sein.
+    shortcut: Claude Code hält nur Aufrufe mit Ausgabe fest, der stille Normalfall fehlt. Das ändert sich erst,
+    wenn die Hooks ihre Dauer selbst ins Bautagebuch schreiben.
+    """
+    ab = time.strftime("%Y-%m-%d", time.localtime(time.time() - tage * 86400)) if tage else ""
+    gemessen, im_limit = (defaultdict(dict), defaultdict(dict)), Counter()
+    for datei in Path(historie).expanduser().glob("**/*.jsonl"):
+        try:
+            strom = datei.open("rb")
+        except OSError:
+            continue
+        with strom:
+            for zeile in strom:
+                if b"durationMs" not in zeile or b"hook" not in zeile or zeile.startswith(b'{"type":"api-request'):
+                    continue
+                try:
+                    eintrag = json.loads(zeile)
+                except ValueError:
+                    continue
+                if str(eintrag.get("timestamp", ""))[:10] < ab or messlauf(str(eintrag.get("cwd") or "")):
+                    continue
+                anhang = eintrag.get("attachment") if isinstance(eintrag.get("attachment"), dict) else {}
+                stelle = str(
+                    anhang.get("hookName") or ("Stop" if eintrag.get("subtype") == "stop_hook_summary" else "")
+                )
+                aufruf = anhang.get("toolUseID") or eintrag.get("toolUseID") or eintrag.get("uuid")
+                for hook in [anhang, *(eintrag.get("hookInfos") or [])]:
+                    if not isinstance(hook, dict) or not isinstance(hook.get("durationMs"), (int, float)):
+                        continue
+                    befehl = str(hook.get("command"))
+                    genannt = HOOK.search(befehl)
+                    if genannt and genannt.group(1) in HOOKS:
+                        sicher, name, schluessel = 0, genannt.group(1), aufruf
+                    elif befehl.startswith(OHNE_NAMEN) and polier_hook(stelle):
+                        sicher, name, schluessel = 1, polier_hook(stelle), (aufruf, befehl)
+                    else:
+                        continue  # der Hook eines anderen Plugins
+                    # ein Stop steht als Anhang und in der Zusammenfassung: je Aufruf zählt er einmal
+                    bisher = gemessen[sicher][name].get(schluessel, 0)
+                    gemessen[sicher][name][schluessel] = max(bisher, hook["durationMs"])
+                    if hook.get("timedOut") and not bisher:
+                        im_limit[(sicher, name)] += 1
+    return (*({name: sorted(werte.values()) for name, werte in teil.items()} for teil in gemessen), im_limit)
+
+
+def dauer_zeilen(genannt, ohne_namen, im_limit):
+    zeilen = []
+    for sicher, teil, kopf in (
+        (
+            0,
+            genannt,
+            "Dauer der Hooks laut Sitzungsprotokoll (nur Aufrufe mit Ausgabe, der stille Normalfall fehlt dort):",
+        ),
+        (
+            1,
+            ohne_namen,
+            "Ohne Befehl im Protokoll, an Stellen mit einem Polier-Hook (kann auch ein anderes Plugin sein):",
+        ),
+    ):
+        zeilen.append(kopf)
+        for name, werte in sorted(teil.items(), key=lambda paar: -paar[1][len(paar[1]) // 2]):
+            p95 = werte[min(len(werte) - 1, int(len(werte) * 0.95))]
+            ende = f", {im_limit[(sicher, name)]} Mal ins Zeitlimit" if im_limit[(sicher, name)] else ""
+            mitte = werte[len(werte) // 2]
+            zeilen.append(f"  {name[:28]:28} {len(werte):>4}: Median {mitte:.0f} ms, 95 % unter {p95:.0f} ms{ende}")
+        if not teil:
+            zeilen.append("  keine")
+    return zeilen
 
 
 def tagebuch_zu(ordner):
@@ -166,6 +259,7 @@ def auswertung(historie, projekte=(), tage=0):
         f"Abnahme: {len(mit_rot)} von {len(je_sitzung)} Sitzungen wollten mit roten Kriterien aufhören, "
         f"{geheilt} davon endeten grün"
     )
+    zeilen += dauer_zeilen(*dauern(historie, tage))
     zeilen.append("Je Projekt:")
     for pfad, liste in sorted(je_tagebuch.items(), key=lambda paar: -len(paar[1])):
         if liste:

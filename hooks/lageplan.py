@@ -18,6 +18,7 @@ Aufruf zum Ansehen: python hooks/lageplan.py [Projektordner] ["Auftrag an einen 
 import os
 import re
 import sys
+import time
 
 from sprache import t
 
@@ -27,6 +28,7 @@ HOECHSTENS = 5000  # Dateien, die ohne Git aufgelistet werden, und Grenze für d
 JE_DATEI = 8  # Namen, die eine Datei höchstens bekommt
 JE_AUFTRAG = 2  # Namen je Datei im Lageplan zum Auftrag
 ANTEIL = 0.3  # eine Datei muss mindestens so gut passen wie dieser Anteil der besten
+ZEIT = 6  # Sekunden fürs Lesen beim Lageplan zum Auftrag: Der Hook hat 15 und muss danach noch entscheiden
 # Kurze Wörter aus Aufträgen, die sonst zufällig in Namen treffen (ein in raeume_ein, for in formatFor)
 FUELLWOERTER = frozenset(
     "der die das den dem des ein eine einer eines und oder mit von für bei aus auf ist sind wird nicht auch nur wie wo "
@@ -120,25 +122,87 @@ def karte(pfade, definiert, gezeigt):
     return [f"{o} {'; '.join(e)}" for o, e in sorted(je_ordner.items())]
 
 
-def lies(projekt, pfade, mit_inhalt=False):
-    """Je Datei ihre Namen, auf Wunsch dazu die Wörter ihres Inhalts."""
-    definiert, inhalt = {}, {}
+def index_datei(projekt):
+    """Wo der Index eines Projekts liegt: im Datenordner des Plugins. Ohne den gibt es keinen."""
+    ordner = os.environ.get("CLAUDE_PLUGIN_DATA")
+    if not ordner:
+        return None
+    import zlib
+
+    return os.path.join(ordner, f"lageplan-{zlib.crc32(os.path.abspath(projekt).lower().encode()):08x}.json")
+
+
+def lade_index(index, projekt):
+    """Die Einträge des Index, {} wenn er fehlt, unlesbar ist oder zu einem anderen Projekt gehört."""
+    import json
+
+    try:
+        with open(index, encoding="utf-8") as f:
+            daten = json.load(f)
+        if daten["projekt"] == os.path.abspath(projekt) and isinstance(daten["dateien"], dict):
+            return daten["dateien"]
+    except (OSError, TypeError, ValueError, KeyError):
+        pass
+    return {}
+
+
+def schreibe_index(index, projekt, eintraege):
+    import json
+
+    try:
+        os.makedirs(os.path.dirname(index), exist_ok=True)
+        with open(f"{index}.{os.getpid()}.tmp", "w", encoding="utf-8") as f:
+            json.dump({"projekt": os.path.abspath(projekt), "dateien": eintraege}, f)
+        os.replace(f.name, index)  # parallele Starts schreiben jeder eine ganze Datei
+    except OSError:
+        pass  # ohne Index wird beim nächsten Mal wieder gelesen
+
+
+def lies(projekt, pfade, mit_inhalt=False, index=None, bis=None):
+    """Je Datei ihre Namen, auf Wunsch dazu die Wörter ihres Inhalts.
+
+    Mit index bleibt das Ergebnis je Datei samt Änderungszeit und Größe liegen, und nur Geändertes wird neu gelesen:
+    Kalt gelesen kostete ein Projekt mit 834 Dateien rund 9 Sekunden je Subagenten-Start. Ist bis (time.monotonic)
+    überschritten, endet das Lesen mit None. Was bis dahin gelesen ist, steht im Index, der nächste Aufruf macht weiter.
+    shortcut: der Index gilt je Ordner, ein frischer Worktree liest einmal alles neu; stört das, nach Git-Blob
+    statt nach Änderungszeit indizieren.
+    """
+    index = index if mit_inhalt else None  # ein Eintrag ohne Wörter wäre für den nächsten Aufruf falsch
+    alt = lade_index(index, projekt) if index else {}
+    neu, definiert, inhalt, gelesen = {}, {}, {}, 0
     for pfad in pfade:
-        try:
-            with open(os.path.join(projekt, pfad), encoding="utf-8", errors="replace") as f:
-                text = f.read(300_000)
-        except OSError:
-            text = ""
-        definiert[pfad] = namen(text)
+        stand, eintrag = None, alt.get(pfad)
+        if index:
+            try:
+                st = os.stat(os.path.join(projekt, pfad))
+                stand = [st.st_mtime_ns, st.st_size]
+            except OSError:
+                pass
+        if not (stand and isinstance(eintrag, list) and len(eintrag) == 3 and eintrag[0] == stand):
+            if bis is not None and time.monotonic() > bis:
+                if gelesen:
+                    schreibe_index(index, projekt, {**alt, **neu})
+                return None
+            try:
+                with open(os.path.join(projekt, pfad), encoding="utf-8", errors="replace") as f:
+                    text = f.read(300_000)
+            except OSError:
+                text = ""
+            eintrag = [stand, namen(text), sorted(woerter(text)) if mit_inhalt else []]
+            gelesen += 1
+        neu[pfad] = eintrag
+        definiert[pfad] = eintrag[1]
         if mit_inhalt:
-            inhalt[pfad] = woerter(text)
+            inhalt[pfad] = set(eintrag[2])
+    if index and (gelesen or len(alt) != len(neu)):
+        schreibe_index(index, projekt, neu)
     return definiert, inhalt
 
 
 def woerter(text):
     """Wortteile in Kleinbuchstaben, ohne Plural-s: fooBars, foo_bar und foo/bar.py ergeben foo und bar."""
     getrennt = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", text)
-    return {re.sub(r"s$", "", w.lower()) for w in re.findall(r"[^\W\d_]{3,}", getrennt)}
+    return {w.lower().removesuffix("s") for w in re.findall(r"[^\W\d_]{3,}", getrennt)}
 
 
 def passt_ganz(pfade):
@@ -206,8 +270,11 @@ def zum_auftrag(projekt, auftrag):
     if len(pfade) < AB or passt_ganz(pfade):
         return None  # den ganzen Lageplan gibt schon der Start des Subagenten mit
     if len(pfade) > HOECHSTENS:
-        return None  # shortcut: liest jede Datei bei jedem Start neu (rund 2 ms je Datei), darüber einen Index bauen
-    gewaehlt, geordnet, gezeigt = waehle(pfade, *lies(projekt, pfade, mit_inhalt=True), auftrag)
+        return None  # shortcut: der Index ist eine JSON-Datei, die jeder Start ganz lädt, darüber eine Datenbank
+    gelesen = lies(projekt, pfade, mit_inhalt=True, index=index_datei(projekt), bis=time.monotonic() + ZEIT)
+    if gelesen is None:
+        return None  # lieber ohne Lageplan als ins Zeitlimit: Dann fielen auch Budget und Modellwahl aus
+    gewaehlt, geordnet, gezeigt = waehle(pfade, *gelesen, auftrag)
     if not gewaehlt:
         return None
     return "\n".join([KOPF_AUFTRAG.format(n=len(pfade)), *karte(sorted(gewaehlt), geordnet, gezeigt)])
