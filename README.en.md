@@ -63,6 +63,7 @@ Claude fixes the error before you see any of it.
 | Any time | **Lageplan** (code map) | automatic | A map of the code at session start: the source files with the names of their functions, classes and types, read by a script, at most about 400 tokens. Claude does not have to search first for what already exists. Only for projects whose files fit within this limit. |
 | Any time | **Subagenten** (subagents) | automatic | A subagent starts without the session's context and explores the project anew. Polier passes it the scope, the project status and the code map when it starts. In large projects without a full code map, Polier appends a selection to the task: the files that match the words of the task by path, name and content. The reviewer is excluded, because it is meant to review cold. |
 | Any time | **Bericht** (report) | `/polier:bericht` | Evaluates the Polier log: interventions, acceptance checks, claims without evidence and anything unusual, such as the same blocked command several times. |
+| Any time | **Einrichtung** (setup) | `/polier:einrichtung` | Shows every setting with the value in the file and the value active now. `/polier:einrichtung NAME=value` shows the change as a preview and, after your yes, writes it to `settings.json`, with a backup of the file. Everything else in it stays untouched. |
 
 Everything Polier decides is recorded in the Polier log (Bautagebuch) `.polier/bautagebuch.jsonl`.
 
@@ -83,7 +84,7 @@ The gates also read what is inside nested commands: `bash -c`, `$(…)`, `eval`,
 
 ### Settings
 
-In `.claude/settings.json`, under `env`:
+In `.claude/settings.json`, under `env`. By hand or with `/polier:einrichtung`, which backs up the file first and changes only this entry. A setting that loosens or switches off a check (`POLIER_MODUS`, `POLIER_VERTRAUTE_HOSTS`, `POLIER_FREIGEGEBEN`, `POLIER_BELEGE=aus`, higher values or `0` for `POLIER_GUTACHTER_AB` and `POLIER_AGENTEN_MAX`) is only written in a terminal after a confirmation: Claude cannot set it this way, you get the command to run yourself.
 
 | Variable | Effect |
 | --- | --- |
@@ -180,6 +181,7 @@ Polier is a guard rail, not a safe.
 - The project status and the full code map are the same for every subagent, regardless of what it was started for.
 - `POLIER_SUBAGENTEN_MODELL` applies to the types `general-purpose`, `Explore` and `Plan`. Agents from plugins keep their own model. Polier's role agents never start on a more expensive model than the session.
 - `POLIER_HANDWERKER=an` applies to `general-purpose` only. The builder has no browser, no MCP tools and no skills and starts no subagents. It reports such parts as open, and the session then does them itself. In the history this affected 11 % of the agents.
+- The setup only guards its own path. It does not prevent Claude from changing `settings.json` directly with Edit or through the shell. It does not touch a file with comments or invalid JSON.
 - The acceptance check is only as good as its criteria. `/polier:statik` finds criteria that are always green.
 - The evidence check only sees commands of the main session. What a subagent or a background run has checked, it cannot confirm and then stays silent. It does not check whether a statement is correct in substance.
 - The measurement scripts under `messung/` and the texts of the skills themselves are in German. Claude still answers in the language of the person.
@@ -205,7 +207,7 @@ Every false alarm and every gap found becomes a new case in `tests/faelle_<schra
 
 ## Status
 
-Version 1.11. German and English. Command guard, write guard, scope, subagent budget, roles, compaction, project status, code map (full and for the task), subagent context, model choice for subagents, plan, sketch, plan check, acceptance check, reviewer, evidence check, report and crew are done. Open: an output for Codex, measurement tasks where a hint in `CLAUDE.md` is not enough, and feedback from people who use Polier in real projects. Please report bugs and false alarms as an [issue](https://github.com/zxprimez/polier/issues), ideally with the command and the line from the Polier log.
+Version 1.12. German and English. Command guard, write guard, scope, subagent budget, roles, compaction, project status, code map (full and for the task), subagent context, model choice for subagents, plan, sketch, plan check, acceptance check, reviewer, evidence check, report, setup and crew are done. Open: an output for Codex, measurement tasks where a hint in `CLAUDE.md` is not enough, and feedback from people who use Polier in real projects. Please report bugs and false alarms as an [issue](https://github.com/zxprimez/polier/issues), ideally with the command and the line from the Polier log.
 
 ## About this translation
 
