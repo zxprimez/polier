@@ -1,13 +1,12 @@
 """Prüft die aufbereitete Änderungsdatei für den Gutachter und die Erkennung undeklarierter Importe."""
 
-import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-os.environ["POLIER_SPRACHE"] = "de"  # die Tests vergleichen deutsche Texte, auch auf einem englischen System
+import testumgebung  # noqa: E402, F401  die Tests laufen ohne fremde Einstellungen und auf Deutsch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "hooks"))
 

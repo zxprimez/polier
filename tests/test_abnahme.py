@@ -9,7 +9,7 @@ import time
 import unittest
 from pathlib import Path
 
-os.environ["POLIER_SPRACHE"] = "de"  # die Tests vergleichen deutsche Texte, auch auf einem englischen System
+import testumgebung  # noqa: E402, F401  die Tests laufen ohne fremde Einstellungen und auf Deutsch
 
 WURZEL = Path(__file__).resolve().parent.parent
 HOOK = WURZEL / "hooks" / "abnahme_stop.py"

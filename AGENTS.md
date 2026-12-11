@@ -62,6 +62,6 @@ Lint, Format und Tests müssen grün sein, bevor etwas nach `main` geht.
 - Keine echten oder echt aussehenden Schlüssel ins Repo: Testschlüssel nur als Platzhalter wie `<<AWS>>`, die der Test zur Laufzeit baut.
 - Sperrgründe sachlich formulieren und immer einen sicheren Ausweg nennen.
 - Jeder Text, den Claude oder die Person liest, steht an seiner Stelle in beiden Sprachen: `t("deutsch", "english")`. Kennungen bleiben deutsch und in jeder Sprache gleich: `NAME` der Schranken, die Felder im Bautagebuch, Regelnamen, YAML-Schlüssel. Für die englische Anzeige gibt es `NAME_EN` und `REGEL_EN`. Kein Code darf einen übersetzten Text suchen oder vergleichen.
-- Tests laufen fest auf Deutsch (`os.environ["POLIER_SPRACHE"] = "de"` am Kopf der Testdatei), Englisch prüft `tests/test_sprache.py` in Unterprozessen. Die Messskripte laufen aus demselben Grund fest auf Deutsch.
+- Tests laufen fest auf Deutsch und ohne die `POLIER_*`-Einstellungen der Person, die sie startet: Jede Testdatei, die Hooks lädt oder aufruft, importiert vorher `tests/testumgebung.py` (direkt oder über `test_schreibschutz`), Englisch prüft `tests/test_sprache.py` in Unterprozessen. Die Messskripte laufen aus demselben Grund fest auf Deutsch.
 - `README.md` und `README.en.md` haben dieselben Abschnitte. Wer eine ändert, zieht die andere mit.
 - Keine Texte, Skill-Namen oder Begriffe aus Code Guardian oder precoder.ai übernehmen.
