@@ -26,6 +26,7 @@ AUSGABE_ZEILEN = 25
 MAX_ZEICHEN = 6000  # Obergrenze für die Fehlerausgabe an Claude, rund 1.500 Tokens
 KURZ_ZEILEN = 8
 LEERER_BAUM = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"  # git: der Baum ohne Dateien
+KONTEXT_AB = 300_000  # Tokens im Kontext, ab denen die Person am Ende eines Zugs einen Hinweis bekommt
 # Polier schreibt diese Dateien selbst; sie dürfen den Arbeitsstand nicht verändern
 OHNE_PROTOKOLL = (
     ".",
@@ -402,6 +403,83 @@ def mit_belegen(daten, projekt, antwort):
     }
 
 
+def kontext_ab():
+    try:
+        return max(0, int(os.environ.get("POLIER_KONTEXT_AB", KONTEXT_AB)))
+    except ValueError:
+        return KONTEXT_AB
+
+
+def kontext(protokoll):
+    """Die Eingangs-Tokens der letzten Anfrage der Hauptsitzung, aus dem Ende des Protokolls. 0, wenn unklar."""
+    try:
+        with open(protokoll, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            f.seek(max(0, f.tell() - 400_000))  # shortcut: steht die letzte Anfrage weiter vorn, kommt kein Hinweis
+            zeilen = f.read().splitlines()
+    except (OSError, TypeError):
+        return 0
+    for zeile in reversed(zeilen):
+        if b'"usage"' not in zeile or b'"assistant"' not in zeile:
+            continue
+        try:
+            eintrag = json.loads(zeile)
+            nachricht = eintrag["message"]
+            if eintrag.get("isSidechain") or nachricht.get("model") == "<synthetic>":
+                continue
+            verbrauch = nachricht["usage"]
+            felder = ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
+            return sum(int(verbrauch.get(feld) or 0) for feld in felder)
+        except (ValueError, KeyError, TypeError, AttributeError):
+            continue
+    return 0
+
+
+def kontext_hinweis(daten, projekt):
+    """Ein Satz für die Person, wenn der Kontext am Ende eines Zugs über der Schwelle liegt, einmal je Überschreitung.
+
+    Jede Anfrage liest den ganzen Kontext wieder mit. In 102 eigenen Hauptsitzungen hätte ein Neuanfang oder eine
+    Komprimierung an jedem Zugende über 300 Tsd. Tokens bis zu 8,5 % der Eingangs-Tokens gespart (3,9 % nach Preis),
+    bei 2,8 Hinweisen je Tag. Der Hinweis geht nur an die Person und kostet keine Tokens.
+    """
+    ab = kontext_ab()
+    if not ab:
+        return None
+    ordner = os.environ.get("CLAUDE_PLUGIN_DATA")
+    if not ordner:
+        import tempfile
+
+        ordner = tempfile.gettempdir()
+    pfad = os.path.join(ordner, "polier-kontext.json")
+    gemeldet, sitzung = lade_stand(pfad), str(daten.get("session_id", "ohne-sitzung"))
+    tokens = kontext(daten.get("transcript_path"))
+    if (tokens > ab) == (sitzung in gemeldet):
+        return None  # schon gemeldet, oder nichts zu melden
+    if tokens > ab:
+        gemeldet[sitzung] = tokens
+    else:
+        del gemeldet[sitzung]  # wieder darunter, etwa nach einer Komprimierung: Der Hinweis darf wiederkommen
+    try:
+        os.makedirs(ordner, exist_ok=True)
+        with open(pfad, "w", encoding="utf-8") as f:
+            json.dump(dict(list(gemeldet.items())[-50:]), f)
+    except OSError:
+        return None  # ohne Merkzettel käme der Hinweis nach jedem Zug
+    if tokens <= ab:
+        return None
+    ins_bautagebuch(
+        {"zeit": time.strftime("%Y-%m-%dT%H:%M:%S"), "hinweis": "Kontext", "tokens": tokens}, projekt, daten
+    )
+    return t(
+        f"Polier: Der Kontext liegt bei {tokens // 1000} Tsd. Tokens, und jede weitere Anfrage liest ihn wieder mit. "
+        "Ist der Auftrag fertig, lass den Stand in die Notizen schreiben und beginn mit /clear neu, sonst hilft "
+        "/compact. Den Stand aus den Notizen im Projekt gibt Polier der neuen Sitzung mit.",
+        f"Polier: the context is at {tokens // 1000}k tokens, and every further request reads it again. "
+        "If the task is done, have the status written to the notes and start fresh with /clear, otherwise "
+        "/compact helps. Polier passes the status from the notes in the project on to the new session.",
+    )
+
+
 def main():
     try:
         daten = json.loads(sys.stdin.buffer.read().decode("utf-8"))
@@ -411,6 +489,9 @@ def main():
         sys.exit(0)  # ohne lesbare Eingabe lieber Claude aufhören lassen als endlos blockieren
     projekt = os.environ.get("CLAUDE_PROJECT_DIR") or daten.get("cwd") or os.getcwd()
     antwort = mit_belegen(daten, projekt, entscheide(daten, projekt))
+    hinweis = None if (antwort or {}).get("decision") == "block" else kontext_hinweis(daten, projekt)
+    if hinweis:
+        antwort = {**(antwort or {}), "systemMessage": f"{(antwort or {}).get('systemMessage', '')} {hinweis}".strip()}
     if antwort:
         print(json.dumps(antwort))  # ASCII-JSON, egal welche Konsole
     sys.exit(0)

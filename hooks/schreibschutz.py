@@ -39,6 +39,8 @@ PRUEFKONFIG = re.compile(
 )
 DARF_SCHEITERN = re.compile(r"continue-on-error:\s*true|\|\|\s*true\b|--no-verify\b")
 MAX_DATEI = 512 * 1024
+EINSTELLUNGEN = re.compile(r"(^|/)\.claude/settings(\.local)?\.json$", re.I)
+SCHALTER = re.compile(r'"(POLIER_\w+)"\s*:\s*("[^"]*"|[^\s,}]+)')
 
 
 # Die deutschen Namen stehen im Bautagebuch, die englischen nur in der Rückfrage
@@ -48,6 +50,7 @@ REGEL_EN = {
     "Migration": "migration",
     "Umfang": "scope",
     "Prüfungen": "checks",
+    "Schalter": "settings",
 }
 
 
@@ -162,6 +165,39 @@ def weniger_pruefung(pfad, eingabe):
     )
 
 
+def polier_schalter(pfad, eingabe):
+    """Gibt (regel, grund) zurück, wenn die Änderung Polier-Schalter in den Einstellungen von Claude Code umstellt.
+
+    Die Einrichtung trägt lockernde Schalter nur im Terminal ein. Ohne diese Regel könnte Claude dieselbe Zeile
+    einfach selbst in die settings.json des Projekts schreiben, und in der nächsten Sitzung wäre Polier still.
+    shortcut: gilt für Edit und Write, nicht für die Shell und nicht für CLAUDE_CONFIG_DIR an anderem Ort.
+    """
+    if not EINSTELLUNGEN.search(pfad.replace("\\", "/")):
+        return None  # der Normalfall
+    try:
+        with open(pfad, encoding="utf-8", errors="replace") as f:
+            alt = f.read(MAX_DATEI)
+    except OSError:
+        alt = ""  # die Datei ist neu
+    if isinstance(eingabe.get("content"), str):
+        neu = eingabe["content"]
+    else:  # die Ersetzungen auf die ganze Datei anwenden: Ein Edit kann auch nur den Wert tauschen
+        neu = alt
+        for paar in eingabe["edits"] if isinstance(eingabe.get("edits"), list) else [eingabe]:
+            if isinstance(paar, dict) and paar.get("old_string"):
+                wie_oft = -1 if paar.get("replace_all") else 1
+                neu = neu.replace(str(paar["old_string"]), str(paar.get("new_string") or ""), wie_oft)
+    anders = sorted({name for name, _ in set(SCHALTER.findall(alt)) ^ set(SCHALTER.findall(neu))})
+    if not anders:
+        return None
+    return "Schalter", t(
+        f"die Änderung stellt Polier-Schalter um ({', '.join(anders)}). Das entscheidest du: bestätigen, "
+        "oder mit /polier:einrichtung eintragen",
+        f"the change alters Polier settings ({', '.join(anders)}). That is your decision: confirm, "
+        "or enter them with /polier:einrichtung",
+    )
+
+
 def main():
     try:
         daten = json.loads(sys.stdin.buffer.read().decode("utf-8"))
@@ -181,7 +217,7 @@ def main():
     cwd = daten.get("cwd") or os.getcwd()
     ziel = os.path.normpath(os.path.join(cwd, pfad))
     befund = pruefe(ziel) or ausserhalb_umfang(ziel, os.environ.get("CLAUDE_PROJECT_DIR") or cwd)
-    befund = befund or weniger_pruefung(ziel, eingabe)
+    befund = befund or weniger_pruefung(ziel, eingabe) or polier_schalter(ziel, eingabe)
     if not befund:
         sys.exit(0)
     modus = os.environ.get("POLIER_MODUS", "scharf").lower()

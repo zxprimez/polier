@@ -57,6 +57,31 @@ class Schreibschutz(Projekt):
         ausgabe = hook("schreibschutz.py", {"tool_name": werkzeug, "tool_input": {feld: pfad}}, self.projekt, modus)
         return ausgabe["permissionDecision"] if ausgabe else "allow"
 
+    def test_polier_schalter_in_den_einstellungen_fragen_nach(self):
+        def urteil(werkzeug, **eingabe):
+            eingabe["file_path"] = ".claude/settings.json"
+            ausgabe = hook("schreibschutz.py", {"tool_name": werkzeug, "tool_input": eingabe}, self.projekt)
+            return ausgabe["permissionDecisionReason"] if ausgabe else None
+
+        alt = '{\n  "env": {\n    "POLIER_HANDWERKER": "an"\n  },\n  "theme": "dark"\n}\n'
+        self.schreibe(".claude/settings.json", alt)
+        self.assertIsNone(urteil("Edit", old_string='"dark"', new_string='"light"'))
+        self.assertIsNone(urteil("Write", content=alt.replace("dark", "light")))
+        grund = urteil("Edit", old_string='"an"', new_string='"an",\n    "POLIER_MODUS": "schatten"')
+        self.assertIn("Polier-Schreibschutz Schalter", grund)
+        self.assertIn("POLIER_MODUS", grund)
+        self.assertIn("POLIER_HANDWERKER", urteil("Edit", old_string='"an"', new_string='"aus"'))  # nur der Wert
+        self.assertIn("POLIER_HANDWERKER", urteil("Write", content='{"theme": "dark"}'))
+        self.assertIn("POLIER_BELEGE", urteil("Write", content=alt.replace('"an"', '"an", "POLIER_BELEGE": "aus"')))
+        neu = hook(
+            "schreibschutz.py",
+            {"tool_name": "Write", "tool_input": {"file_path": "x/.claude/settings.local.json", "content": alt}},
+            self.projekt,
+        )
+        self.assertEqual(neu["permissionDecision"], "ask")  # auch eine neue Datei
+        andere = {"file_path": "docs/settings.json", "content": '{"env": {"POLIER_MODUS": "schatten"}}'}
+        self.assertIsNone(hook("schreibschutz.py", {"tool_name": "Write", "tool_input": andere}, self.projekt))
+
     def test_geheimnisse_fragen_nach(self):
         for pfad in (".env", "config/.env.production", "certs/server.key", "id_rsa"):
             with self.subTest(pfad=pfad):

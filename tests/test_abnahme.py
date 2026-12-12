@@ -87,6 +87,53 @@ class StopHook(unittest.TestCase):
         self.assertEqual(ergebnis.returncode, 0, ergebnis.stderr)
         return json.loads(ergebnis.stdout) if ergebnis.stdout.strip() else None
 
+    def test_hinweis_wenn_der_kontext_gross_ist_einmal_je_ueberschreitung(self):
+        protokoll = self.projekt / "sitzung.jsonl"
+
+        def stop(tokens, **umgebung):
+            verbrauch = {"input_tokens": 10, "cache_read_input_tokens": tokens - 10, "cache_creation_input_tokens": 0}
+            zeilen = [
+                {"type": "assistant", "message": {"model": "claude-opus-5-5", "usage": verbrauch}},
+                {"type": "assistant", "isSidechain": True, "message": {"model": "x", "usage": {"input_tokens": 9}}},
+            ]
+            protokoll.write_text("\n".join(json.dumps(z) for z in zeilen) + "\n", encoding="utf-8")
+            eingabe = {"session_id": "s1", "hook_event_name": "Stop", "transcript_path": str(protokoll)}
+            ergebnis = subprocess.run(
+                [sys.executable, str(HOOK)],
+                input=json.dumps(eingabe).encode("utf-8"),
+                capture_output=True,
+                env={**os.environ, "CLAUDE_PROJECT_DIR": str(self.projekt), **umgebung},
+                timeout=60,
+            )
+            self.assertEqual(ergebnis.returncode, 0, ergebnis.stderr)
+            return json.loads(ergebnis.stdout) if ergebnis.stdout.strip() else None
+
+        daten = {"CLAUDE_PLUGIN_DATA": str(self.projekt / "daten")}
+        self.assertIsNone(stop(250_000, **daten))
+        meldung = stop(312_400, **daten)["systemMessage"]
+        self.assertIn("312 Tsd. Tokens", meldung)
+        self.assertIn("/clear", meldung)
+        self.assertIsNone(stop(340_000, **daten))  # schon gemeldet
+        self.assertIsNone(stop(120_000, **daten))  # nach einer Komprimierung
+        self.assertIn("305 Tsd.", stop(305_000, **daten)["systemMessage"])
+        self.assertIsNone(stop(900_000, POLIER_KONTEXT_AB="0", **daten))
+        self.assertIn(
+            "150 Tsd.",
+            stop(150_000, POLIER_KONTEXT_AB="100000", **{"CLAUDE_PLUGIN_DATA": str(self.projekt / "d2")})[
+                "systemMessage"
+            ],
+        )
+        eintraege = (self.projekt / ".polier" / "bautagebuch.jsonl").read_text(encoding="utf-8").splitlines()
+        self.assertEqual([json.loads(e)["tokens"] for e in eintraege], [312_400, 305_000, 150_000])
+        self.abnahme(GRUEN)
+        beides = stop(400_000, **{"CLAUDE_PLUGIN_DATA": str(self.projekt / "d3")})["systemMessage"]
+        self.assertIn("grün", beides)
+        self.assertIn("400 Tsd.", beides)
+        self.abnahme(ROT)
+        rot = stop(400_000, **{"CLAUDE_PLUGIN_DATA": str(self.projekt / "d4")})
+        self.assertEqual(rot["decision"], "block")
+        self.assertNotIn("Tsd. Tokens", json.dumps(rot, ensure_ascii=False))  # erst die Abnahme
+
     def test_ohne_abnahme_keine_meldung(self):
         self.assertIsNone(self.stop())
 

@@ -76,6 +76,14 @@ SCHALTER = [
         "after how many subagents per session Polier asks, 0 switches the budget off",
     ),
     (
+        "POLIER_KONTEXT_AB",
+        "300000",
+        ZAHL,
+        None,  # ein Hinweis an die Person, keine Prüfung
+        "ab wie vielen Tokens im Kontext Polier am Ende eines Zugs zum Neuanfang rät, 0 schaltet den Hinweis ab",
+        "from how many tokens of context Polier suggests a fresh start at the end of a turn, 0 switches it off",
+    ),
+    (
         "POLIER_STAND",
         "an",
         ("aus",),
@@ -182,7 +190,7 @@ def geprueft(angabe):
 def lockert(name, wert):
     """Ob dieser Wert eine Prüfung lockert oder abschaltet. Entfernen stellt den Standard wieder her und lockert nie."""
     _, standard, erlaubt, lockernd, _, _ = NAMEN[name]
-    if not wert:
+    if not wert or lockernd is None:
         return False
     if erlaubt == ZAHL:
         return int(wert) == 0 or int(wert) > int(standard)
