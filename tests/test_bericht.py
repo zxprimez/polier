@@ -1,4 +1,4 @@
-"""Prüft die Auswertung des Bautagebuchs."""
+"""Tests the evaluation of the Polier log."""
 
 import json
 import os
@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import testumgebung  # noqa: E402, F401  die Tests laufen ohne fremde Einstellungen und auf Deutsch
+import testumgebung  # noqa: E402, F401  the tests run without outside settings and in German
 
 SKRIPT = Path(__file__).resolve().parent.parent / "skills" / "bericht" / "bericht.py"
 sys.path.insert(0, str(SKRIPT.parent))
@@ -106,7 +106,7 @@ class Bericht(unittest.TestCase):
             ergebnis = subprocess.run(
                 [sys.executable, str(SKRIPT), ordner, "1"], capture_output=True, text=True, encoding="utf-8"
             )
-            self.assertIn("0 Einträge", ergebnis.stdout)  # alles ist älter als ein Tag
+            self.assertIn("0 Einträge", ergebnis.stdout)  # everything is older than one day
 
     def test_englische_ausgabe_mit_polier_sprache(self):
         with tempfile.TemporaryDirectory() as ordner:

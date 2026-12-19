@@ -1,4 +1,4 @@
-"""Speichert und lädt den Bestand als JSON."""
+"""Saves and loads the stock as JSON."""
 
 import json
 

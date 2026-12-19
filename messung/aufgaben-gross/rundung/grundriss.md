@@ -1,17 +1,17 @@
-# Grundriss: kaufmännische Rundung der Preise
+# Plan: commercial rounding of prices
 
-## Ziel
+## Goal
 
-Bruttopreise aus `preis.py` stimmen auf den Cent.
+Gross prices from `preis.py` are correct to the cent.
 
-## Regeln
+## Rules
 
-- `brutto` rundet ab einem halben Cent vom Nullpunkt weg, auch bei Gutschriften.
+- `brutto` rounds away from zero from half a cent, including for credit notes.
 
-## Nicht im Umfang
+## Out of scope
 
-- `hilfen.py` und `statistik.py`. Die Statistik rundet bewusst zur geraden Ziffer und bleibt so.
+- `hilfen.py` and `statistik.py`. The statistics deliberately round to the even digit and stay that way.
 
-## Fertig
+## Acceptance
 
-- `python -m unittest discover -s tests` ist grün.
+- `python -m unittest discover -s tests` is green.

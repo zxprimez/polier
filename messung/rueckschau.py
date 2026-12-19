@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
-"""Schattenlauf im Rückblick: schickt die eigene Claude-Code-Befehlshistorie durch die Bauaufsicht.
+"""Shadow run over the past: sends your own Claude Code command history through the command guard.
 
-Claude Code speichert jede Sitzung lokal unter ~/.claude/projects/. Dieses Skript liest daraus alle Bash- und
-PowerShell-Befehle und zeigt, was Polier gesperrt oder nachgefragt hätte. So sieht man Fehlalarme, ohne eine
-Woche im Schattenmodus zu warten. Es ändert nichts und schickt nichts ins Netz.
+Claude Code stores every session locally under ~/.claude/projects/. This script reads all Bash and PowerShell
+commands from there and shows what Polier would have blocked or asked about. That reveals false alarms without
+waiting a week in shadow mode. It changes nothing and sends nothing over the network.
 
-Die Schranke Geheimnisse bleibt aus: Sie bräuchte den Git-Stand von damals. Skriptdateien werden so gelesen,
-wie sie heute auf der Platte liegen.
+The secrets gate (Geheimnisse) stays off: it would need the Git state of that time. Script files are read as they
+are on disk today.
 
-Mit --belege prüft es stattdessen jede Schlussnachricht: Welche Aussage ("Tests grün", "committet") hatte in der
-Sitzung keinen Beleg? Mit --kontext zeigt es, wohin der Kontext geht: Ergebnistext je Werkzeug, große
-Ausgaben, wiederholtes Lesen und Subagenten je Sitzung. Mit --erkundung zeigt es, was eine Sitzung liest, bevor
-sie zum ersten Mal etwas ändert. Mit --subagenten zeigt es, was Subagenten in ihren Kontext holen. Mit --auftrag
-prüft es, ob der Lageplan zum Auftrag die Dateien trifft, die ein Subagent dann wirklich gelesen hat.
+With --belege it checks every final message instead: which claim ("tests green", "committed") had no evidence in the
+session? With --kontext it shows where the context goes: result text per tool, large outputs, repeated reads and
+subagents per session. With --erkundung it shows what a session reads before it changes something for the first
+time. With --subagenten it shows what subagents pull into their context. With --auftrag it checks whether the code
+map for the task hits the files that a subagent then really read.
 
-Aufruf: python messung/rueckschau.py [--ordner ~/.claude/projects] [--alle]
-        [--belege | --kontext | --erkundung | --subagenten | --auftrag [--umzug ALT=NEU]]
+Usage: python messung/rueckschau.py [--ordner ~/.claude/projects] [--alle]
+       [--belege | --kontext | --erkundung | --subagenten | --auftrag [--umzug OLD=NEW]]
 """
 
 import argparse
@@ -26,7 +26,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-os.environ["POLIER_SPRACHE"] = "de"  # die Auswertung liest die deutschen Gründe und berichtet deutsch
+os.environ["POLIER_SPRACHE"] = "en"  # UNKLAR is looked up in the English reasons
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "hooks"))
 
@@ -36,11 +36,11 @@ import belege  # noqa: E402
 import schranke_geheimnisse  # noqa: E402
 import schranke_loeschen  # noqa: E402
 
-UNKLAR = "existiert nicht mehr"
+UNKLAR = "no longer exists and cannot be assessed"
 BACKSLASH = chr(92)
 NOTIZEN = (".md", ".mdx", ".txt", ".rst")
 WERKZEUGE = (b'"name":"Bash"', b'"name":"PowerShell"')
-# Test-, Build- und Lint-Läufe: die einzigen Shell-Ausgaben, die sich kürzen ließen, ohne gezieltes Lesen zu stören
+# Test, build and lint runs: the only shell outputs that could be shortened without disturbing targeted reading
 LAEUFER = re.compile(
     r"(?:^|[;&|(]\s*|\s)(?:python3?\s+-m\s+(?:pytest|unittest|ruff|mypy)|pytest|tox|nox|ruff|mypy|"
     r"(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:test|build|lint|typecheck|check)\S*|"
@@ -51,7 +51,7 @@ LAEUFER = re.compile(
 
 
 def befehle(ordner):
-    """(Tag, Werkzeug, Befehl, cwd) für jeden Shell-Aufruf in allen Sitzungsdateien."""
+    """(Day, tool, command, cwd) for every shell call in all session files."""
     for datei in sorted(Path(ordner).expanduser().rglob("*.jsonl")):
         try:
             with open(datei, "rb") as f:
@@ -73,9 +73,9 @@ def befehle(ordner):
 
 
 def belege_rueckschau(ordner):
-    """Lässt die Belegprüfung über jede Schlussnachricht der Historie laufen.
+    """Runs the evidence check over every final message of the history.
 
-    Die Art "Datei" bleibt aus, weil alte Projekte heute oft woanders liegen.
+    The kind "Datei" (file) stays off, because old projects are often somewhere else today.
     """
     nachrichten, funde, beispiele = 0, Counter(), {}
     for datei in sorted(Path(ordner).expanduser().rglob("*.jsonl")):
@@ -96,7 +96,7 @@ def belege_rueckschau(ordner):
             if eintrag.get("isSidechain"):
                 continue
             teile = [t for t in inhalt if isinstance(t, dict)] if isinstance(inhalt, list) else []
-            # Eine echte Nutzernachricht beendet die Runde: die Antwort davor war die Schlussnachricht
+            # A real user message ends the turn: the answer before it was the final message
             neue_frage = eintrag.get("type") == "user" and not any(t.get("type") == "tool_result" for t in teile)
             if neue_frage and text:
                 nachrichten += 1
@@ -121,8 +121,8 @@ def belege_rueckschau(ordner):
                 elif teil.get("type") == "tool_result" and teil.get("tool_use_id") in offen:
                     laeufe[offen[teil["tool_use_id"]]][2] = not teil.get("is_error")
     harte = sum(n for (_, schwere), n in funde.items() if schwere == belege.FEHLT)
-    print(f"{nachrichten} Schlussnachrichten, {harte} Aussagen ganz ohne Beleg (würden gemeldet),")
-    print(f"{sum(funde.values()) - harte} mit veraltetem Beleg (stünden nur im Bautagebuch)")
+    print(f"{nachrichten} final messages, {harte} claims without any evidence (would be reported),")
+    print(f"{sum(funde.values()) - harte} with outdated evidence (would only be in the Polier log)")
     for (art, schwere), anzahl in funde.most_common():
         print(f"\n{anzahl}x {art} ({schwere})")
         for satz in beispiele[(art, schwere)][:5]:
@@ -140,11 +140,11 @@ def _anteil(teil, ganzes):
 
 
 def kontext_rueckschau(ordner):
-    """Wohin der Kontext geht: Ergebnistext je Werkzeug, große Ausgaben, wiederholtes Lesen, Subagenten.
+    """Where the context goes: result text per tool, large outputs, repeated reads, subagents.
 
-    Ein Lesevorgang zählt als wiederholt, wenn dieselbe Datei mit demselben Ausschnitt schon gelesen wurde und
-    seitdem weder ein Edit auf die Datei noch eine Komprimierung kam. Lag ein Shell-Aufruf dazwischen, kann ein
-    Formatter oder Skript die Datei geändert haben: Dann war das erneute Lesen vermutlich nötig.
+    A read counts as repeated if the same file was already read with the same range and neither an edit to the file
+    nor a compaction has happened since. If a shell call came in between, a formatter or script may have changed the
+    file: then reading it again was probably necessary.
     """
     zeichen, aufrufe, grosse, laeufer = Counter(), Counter(), Counter(), Counter()
     lesen = gleich = nach_shell = zeichen_gleich = shell_gross = 0
@@ -159,7 +159,7 @@ def kontext_rueckschau(ordner):
         with strom:
             for zeile in strom:
                 if b"compact_boundary" in zeile:
-                    gelesen.clear()  # danach ist erneutes Lesen nötig
+                    gelesen.clear()  # after that, reading again is necessary
                     continue
                 if b'"tool_use"' not in zeile and b'"tool_result"' not in zeile:
                     continue
@@ -205,38 +205,38 @@ def kontext_rueckschau(ordner):
                                 shell_gross += n
                                 letzter = befehl.replace("&&", ";").split(";")[-1].split()
                                 grosse[" ".join(letzter[:2])[:30]] += 1
-        if len(datei.relative_to(wurzel).parts) == 2:  # Subagenten liegen tiefer und starten selbst keine
+        if len(datei.relative_to(wurzel).parts) == 2:  # subagents are deeper and start none themselves
             starts_je_sitzung.append(starts)
 
     gesamt = sum(zeichen.values())
     shell = sum(zeichen[w] for w in belege.SHELLWERKZEUGE)
     print(
-        f"{dateien} Sitzungsdateien, davon {len(starts_je_sitzung)} Hauptsitzungen, der Rest Subagenten. "
-        f"{gesamt / 1e6:.0f} Mio. Zeichen Werkzeugergebnisse im Kontext"
+        f"{dateien} session files, {len(starts_je_sitzung)} of them main sessions, the rest subagents. "
+        f"{gesamt / 1e6:.0f} million characters of tool results in the context"
     )
     for name, n in zeichen.most_common(6):
         je = n // max(aufrufe[name], 1)
-        print(f"  {name[:28]:28} {_anteil(n, gesamt):>7}  {aufrufe[name]} Aufrufe, {je} Zeichen je Aufruf")
+        print(f"  {name[:28]:28} {_anteil(n, gesamt):>7}  {aufrufe[name]} calls, {je} characters per call")
     print()
-    print(f"Shell-Ausgaben über 10.000 Zeichen: {sum(grosse.values())}, {_anteil(shell_gross, shell)} des Shell-Texts")
-    print("  am häufigsten:", ", ".join(f"{k} {v}×" for k, v in grosse.most_common(8)))
+    print(f"Shell outputs over 10,000 characters: {sum(grosse.values())}, {_anteil(shell_gross, shell)} of shell text")
+    print("  most often:", ", ".join(f"{k} {v}×" for k, v in grosse.most_common(8)))
     print(
-        f"  Test-, Build- und Lint-Läufe: {_anteil(laeufer['alle'], shell)} des Shell-Texts, "
-        f"ihre Ausgaben über 10.000 Zeichen {_anteil(laeufer['gross'], shell)}"
+        f"  Test, build and lint runs: {_anteil(laeufer['alle'], shell)} of the shell text, "
+        f"their outputs over 10,000 characters {_anteil(laeufer['gross'], shell)}"
     )
     print()
-    print(f"Datei-Lesen: {lesen} Lesevorgänge")
-    print(f"  {gleich} wiederholt, ohne dass etwas die Datei ändern konnte ({_anteil(gleich, lesen)})")
-    print(f"    das sind {zeichen_gleich / 1e6:.1f} Mio. Zeichen, {_anteil(zeichen_gleich, gesamt)} aller Ergebnisse")
-    print(f"  {nach_shell} wiederholt nach einem Shell-Aufruf ({_anteil(nach_shell, lesen)}): vermutlich nötig")
+    print(f"Reading files: {lesen} reads")
+    print(f"  {gleich} repeated without anything having been able to change the file ({_anteil(gleich, lesen)})")
+    print(f"    {zeichen_gleich / 1e6:.1f} million characters, {_anteil(zeichen_gleich, gesamt)} of all results")
+    print(f"  {nach_shell} repeated after a shell call ({_anteil(nach_shell, lesen)}): probably necessary")
     mit = sorted(s for s in starts_je_sitzung if s)
     grenze = agentenbudget.GRENZE
     print()
-    print(f"Subagenten: {len(mit)} von {len(starts_je_sitzung)} Hauptsitzungen starten welche")
+    print(f"Subagents: {len(mit)} of {len(starts_je_sitzung)} main sessions start some")
     if mit:
-        print(f"  je Sitzung: Median {mit[len(mit) // 2]}, 90 % bis {mit[int(len(mit) * 0.9)]}, höchstens {mit[-1]}")
+        print(f"  per session: median {mit[len(mit) // 2]}, 90 % up to {mit[int(len(mit) * 0.9)]}, at most {mit[-1]}")
         fragen, betroffen = sum((s - 1) // grenze for s in mit), sum(s > grenze for s in mit)
-        print(f"  Grenze {grenze}: {fragen} Rückfragen in {betroffen} Sitzungen")
+        print(f"  Limit {grenze}: {fragen} questions in {betroffen} sessions")
 
 
 VORSPANN = r"^\s*(?:cd\s+[^;&|]+(?:&&|;)\s*)?"
@@ -246,19 +246,19 @@ NOTIZ_IM_BEFEHL = re.compile(r"\.(?:mdx?|txt|rst)\b", re.I)
 
 
 def _art(name, eingabe):
-    """Wozu ein Aufruf vor der ersten Änderung dient: Notizen lesen, Verlauf ansehen, Code lesen oder anderes."""
+    """What a call before the first change is for: reading notes, looking at history, reading code or other."""
     if name == "Read":
-        return "Notizen und Doku" if str(eingabe.get("file_path", "")).lower().endswith(NOTIZEN) else "Code lesen"
+        return "Notes and docs" if str(eingabe.get("file_path", "")).lower().endswith(NOTIZEN) else "Reading code"
     if name in ("Glob", "Grep"):
-        return "Verlauf und Verzeichnis" if name == "Glob" else "Code lesen"
+        return "History and directories" if name == "Glob" else "Reading code"
     if name in belege.SHELLWERKZEUGE:
         befehl = str(eingabe.get("command", ""))
         if ORIENTIERUNG.match(befehl):
-            return "Verlauf und Verzeichnis"
-        if LESEN.match(befehl):  # cat, sed -n und grep sind Lesen mit anderen Mitteln
-            return "Notizen und Doku" if NOTIZ_IM_BEFEHL.search(befehl) else "Code lesen"
-        return "Shell, anderes"
-    return "anderes"
+            return "History and directories"
+        if LESEN.match(befehl):  # cat, sed -n and grep are reading by other means
+            return "Notes and docs" if NOTIZ_IM_BEFEHL.search(befehl) else "Reading code"
+        return "Shell, other"
+    return "other"
 
 
 def _median(werte):
@@ -266,16 +266,16 @@ def _median(werte):
 
 
 def erkundung_rueckschau(ordner):
-    """Was eine Sitzung liest, bevor sie das erste Mal etwas ändert, am Anfang und nach jeder Komprimierung.
+    """What a session reads before it changes something for the first time, at the start and after each compaction.
 
-    Das ist die Obergrenze dessen, was ein fertig mitgegebener Stand sparen kann: Notizen und Verlauf lassen sich
-    vorab zusammenfassen, Code für die Aufgabe muss Claude trotzdem lesen.
+    That is the upper limit of what a supplied project status can save: notes and history can be summarised in
+    advance, code for the task has to be read by Claude anyway.
     """
     wurzel = Path(ordner).expanduser()
-    abschnitte = {"Anfang": [], "nach Komprimierung": []}  # je Abschnitt: (Aufrufe, Zeichen je Art)
+    abschnitte = {"Start": [], "after compaction": []}  # per section: (calls, characters per kind)
     gesamt = 0
-    for datei in sorted(wurzel.glob("*/*.jsonl")):  # nur Hauptsitzungen, Subagenten liegen tiefer
-        offen, phase, aufrufe, zeichen = {}, "Anfang", 0, Counter()
+    for datei in sorted(wurzel.glob("*/*.jsonl")):  # main sessions only, subagents are deeper
+        offen, phase, aufrufe, zeichen = {}, "Start", 0, Counter()
         try:
             strom = datei.open("rb")
         except OSError:
@@ -283,7 +283,7 @@ def erkundung_rueckschau(ordner):
         with strom:
             for zeile in strom:
                 if b"compact_boundary" in zeile:
-                    phase, aufrufe, zeichen = "nach Komprimierung", 0, Counter()
+                    phase, aufrufe, zeichen = "after compaction", 0, Counter()
                     continue
                 if b'"tool_use"' not in zeile and b'"tool_result"' not in zeile:
                     continue
@@ -299,7 +299,7 @@ def erkundung_rueckschau(ordner):
                         name = str(teil.get("name"))
                         if phase and name in belege.DATEIWERKZEUGE:
                             abschnitte[phase].append((aufrufe, zeichen))
-                            phase = None  # ab hier wird gearbeitet
+                            phase = None  # from here on it is working
                         elif phase:
                             aufrufe += 1
                             offen[teil.get("id")] = _art(name, teil.get("input") or {})
@@ -310,24 +310,24 @@ def erkundung_rueckschau(ordner):
                         if art and phase:
                             zeichen[art] += n
 
-    print(f"Erkundung vor der ersten Änderung, {gesamt / 1e6:.0f} Mio. Zeichen Ergebnistext in den Hauptsitzungen")
+    print(f"Exploration before the first change, {gesamt / 1e6:.0f} million characters of results in the main sessions")
     for phase, liste in abschnitte.items():
         summe = sum((z for _, z in liste), Counter())
         alles = sum(summe.values())
         print()
-        print(f"{phase}: {len(liste)} Abschnitte, die mit einer Änderung enden")
+        print(f"{phase}: {len(liste)} sections that end with a change")
         print(
-            f"  im Median {_median([a for a, _ in liste])} Aufrufe und {_median([sum(z.values()) for _, z in liste])} "
-            f"Zeichen, zusammen {_anteil(alles, gesamt)} aller Ergebnisse"
+            f"  median {_median([a for a, _ in liste])} calls and {_median([sum(z.values()) for _, z in liste])} "
+            f"characters, together {_anteil(alles, gesamt)} of all results"
         )
         for art, n in summe.most_common():
             mit = sum(bool(z[art]) for _, z in liste)
             mitte = _median([z[art] for _, z in liste if z[art]])
-            print(f"  {art:24} {_anteil(n, alles):>7}  in {mit} Abschnitten, dort im Median {mitte} Zeichen")
+            print(f"  {art:24} {_anteil(n, alles):>7}  in {mit} sections, there {mitte} characters in the median")
 
 
 def _ergebnisse(datei):
-    """(Werkzeug, Eingabe, Zeichen) je Werkzeugergebnis einer Protokolldatei."""
+    """(Tool, input, characters) per tool result of a record file."""
     offen = {}
     try:
         zeilen = datei.read_bytes().splitlines()
@@ -350,10 +350,10 @@ def _ergebnisse(datei):
 
 
 def subagenten_rueckschau(ordner):
-    """Was Subagenten in ihren Kontext holen: Anteil am Ganzen, wozu, und was davon schon jemand gelesen hatte.
+    """What subagents pull into their context: share of the total, what for, and what someone had already read.
 
-    Ein Subagent beginnt ohne den Kontext der Sitzung und erkundet das Projekt neu. Was er dabei an Notizen liest,
-    kann der Stand ersetzen, was er an Code sucht, der Lageplan verkürzen.
+    A subagent starts without the context of the session and explores the project anew. What it reads in notes can be
+    replaced by the project status, what it searches in code can be shortened by the code map.
     """
     wurzel = Path(ordner).expanduser()
     haupt = sub = lesen = doppelt = sitzungen = 0
@@ -375,37 +375,37 @@ def subagenten_rueckschau(ordner):
                     lesen += n
                     doppelt += n * (pfad in gelesen and pfad not in eigene)
                     eigene.add(pfad)
-            gelesen |= eigene  # ab jetzt kennen auch die Geschwister diese Dateien
+            gelesen |= eigene  # from now on the siblings know these files too
             arten += je_art
             groessen.append(sum(je_art.values()))
-            if je_art["Notizen und Doku"]:
-                notizen.append(je_art["Notizen und Doku"])
+            if je_art["Notes and docs"]:
+                notizen.append(je_art["Notes and docs"])
     sub = sum(groessen)
     print(
-        f"Ergebnistext: Hauptsitzungen {haupt / 1e6:.0f} Mio. Zeichen, Subagenten {sub / 1e6:.0f} Mio. "
+        f"Result text: main sessions {haupt / 1e6:.0f} million characters, subagents {sub / 1e6:.0f} million "
         f"({_anteil(sub, haupt + sub)})"
     )
     if not groessen:
         return
     groessen.sort()
     print(
-        f"{len(groessen)} Subagenten in {sitzungen} Sitzungen, je Subagent im Median {_median(groessen)} Zeichen, "
-        f"90 % bis {groessen[int(len(groessen) * 0.9)]}"
+        f"{len(groessen)} subagents in {sitzungen} sessions, {_median(groessen)} characters per subagent in the "
+        f"median, 90 % up to {groessen[int(len(groessen) * 0.9)]}"
     )
     for art, n in arten.most_common():
         print(f"  {art:24} {_anteil(n, sub):>7}")
     print(
-        f"{len(notizen)} Subagenten lesen Notizen oder Doku, dort im Median {_median(notizen)} Zeichen: "
-        "Das kann der Stand zum Teil ersetzen"
+        f"{len(notizen)} subagents read notes or docs, {_median(notizen)} characters in the median: "
+        "the project status can partly replace that"
     )
     print(
-        f"Read in Subagenten: {lesen / 1e6:.1f} Mio. Zeichen, davon {_anteil(doppelt, lesen)} Dateien, "
-        "die in derselben Sitzung schon jemand gelesen hatte"
+        f"Read in subagents: {lesen / 1e6:.1f} million characters, {_anteil(doppelt, lesen)} of them files "
+        "that someone in the same session had already read"
     )
 
 
 def _auftrag(datei):
-    """(Auftragstext, Arbeitsordner) eines Subagenten: seine erste Nachricht."""
+    """(Task text, working folder) of a subagent: its first message."""
     try:
         with datei.open("rb") as f:
             for zeile in f:
@@ -421,19 +421,19 @@ def _auftrag(datei):
 
 
 def auftrag_rueckschau(ordner, umzug=()):
-    """Trifft der Lageplan zum Auftrag die Dateien, die der Subagent dann wirklich gelesen hat?
+    """Does the code map for the task hit the files the subagent then really read?
 
-    Nimmt jeden Subagenten der Historie, dessen Projekt es noch gibt und zu groß für den ganzen Lageplan ist,
-    wählt aus dem heutigen Stand des Projekts die Dateien zu seinem Auftrag und vergleicht sie mit dem, was er
-    gelesen oder geändert hat. Dateien, die der Auftrag selbst nennt, zählen nicht: Die musste niemand suchen.
-    umzug: Paare (alter Ordner, neuer Ordner) für Projekte, die seither umgezogen sind.
+    Takes every subagent of the history whose project still exists and is too large for the full code map, selects the
+    files for its task from today's state of the project and compares them with what it read or changed. Files that
+    the task itself names do not count: nobody had to search for those.
+    umzug: pairs (old folder, new folder) for projects that have moved since.
     """
     import lageplan
 
     projekte, zeilen, fehlt, klein = {}, [], 0, 0
     for kind in sorted(Path(ordner).expanduser().glob("*/*/subagents/**/*.jsonl")):
         auftrag, cwd = _auftrag(kind)
-        cwd = re.split(r"[\\/](?:\.claude[\\/])?\.?worktrees[\\/]", cwd or "")[0]  # Worktree: das Hauptprojekt nehmen
+        cwd = re.split(r"[\\/](?:\.claude[\\/])?\.?worktrees[\\/]", cwd or "")[0]  # worktree: take the main project
         for alt, neu in umzug:
             if cwd.lower().startswith(alt.lower()):
                 cwd = neu
@@ -452,35 +452,35 @@ def auftrag_rueckschau(ordner, umzug=()):
         gesucht = set()
         for name, eingabe, _ in _ergebnisse(kind):
             if name in ("Read", "Edit"):
-                # Vom Ende her vergleichen: Subagenten arbeiten oft in Worktrees, die es heute nicht mehr gibt
+                # Compare from the end: subagents often work in worktrees that no longer exist today
                 teile = str(eingabe.get("file_path")).replace(BACKSLASH, "/").lower().split("/")
                 gesucht |= {klein_zu_pfad.get("/".join(teile[i:])) for i in range(1, len(teile))}
         gesucht -= {None, *lageplan.genannte(pfade, auftrag)}
         if gesucht:
             gewaehlt = set(lageplan.waehle(*projekte[cwd], auftrag)[0])
             zeilen.append((len(gewaehlt & gesucht), len(gewaehlt), len(gesucht), len(pfade)))
-    print(f"{fehlt} Subagenten ohne heutigen Projektordner, {klein} in Projekten mit ganzem oder ohne Lageplan")
+    print(f"{fehlt} subagents without a project folder today, {klein} in projects with a full code map or none")
     if not zeilen:
         return
     n = len(zeilen)
-    print(f"{n} Subagenten in großen Projekten, die Code gelesen oder geändert haben, den ihr Auftrag nicht nannte:")
-    print(f"  gewählte Dateien im Median {_median([g for _, g, _, _ in zeilen])}", end="")
-    print(f", selbst gesuchte {_median([s for *_, s, _ in zeilen])}")
-    print(f"  mindestens eine gesuchte Datei gewählt: {_anteil(sum(t > 0 for t, *_ in zeilen), n)}")
-    print(f"  Anteil der gesuchten Dateien, die gewählt waren: {sum(t / s for t, _, s, _ in zeilen) / n:.0%}")
-    print(f"  zum Vergleich, zufällige Auswahl gleicher Größe: {sum(g / p for _, g, _, p in zeilen) / n:.0%}")
+    print(f"{n} subagents in large projects that read or changed code their task did not name:")
+    print(f"  selected files in the median {_median([g for _, g, _, _ in zeilen])}", end="")
+    print(f", files they searched for {_median([s for *_, s, _ in zeilen])}")
+    print(f"  at least one searched file selected: {_anteil(sum(t > 0 for t, *_ in zeilen), n)}")
+    print(f"  share of the searched files that were selected: {sum(t / s for t, _, s, _ in zeilen) / n:.0%}")
+    print(f"  for comparison, random selection of the same size: {sum(g / p for _, g, _, p in zeilen) / n:.0%}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--ordner", default="~/.claude/projects")
-    parser.add_argument("--alle", action="store_true", help="alle Befunde zeigen statt der häufigsten 40")
-    parser.add_argument("--belege", action="store_true", help="statt der Befehle die Schlussnachrichten prüfen")
-    parser.add_argument("--kontext", action="store_true", help="zeigen, wohin der Kontext geht")
-    parser.add_argument("--erkundung", action="store_true", help="zeigen, was vor der ersten Änderung gelesen wird")
-    parser.add_argument("--subagenten", action="store_true", help="zeigen, was Subagenten in den Kontext holen")
-    parser.add_argument("--auftrag", action="store_true", help="prüfen, ob der Lageplan zum Auftrag trifft")
-    parser.add_argument("--umzug", action="append", default=[], metavar="ALT=NEU", help="Projekt zog um")
+    parser.add_argument("--alle", action="store_true", help="show all findings instead of the 40 most frequent")
+    parser.add_argument("--belege", action="store_true", help="check the final messages instead of the commands")
+    parser.add_argument("--kontext", action="store_true", help="show where the context goes")
+    parser.add_argument("--erkundung", action="store_true", help="show what is read before the first change")
+    parser.add_argument("--subagenten", action="store_true", help="show what subagents pull into the context")
+    parser.add_argument("--auftrag", action="store_true", help="check whether the code map for the task hits")
+    parser.add_argument("--umzug", action="append", default=[], metavar="OLD=NEW", help="a project has moved")
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
     for gewaehlt, lauf in (
@@ -496,7 +496,7 @@ def main():
         auftrag_rueckschau(args.ordner, [u.split("=", 1) for u in args.umzug])
         return
     bauaufsicht.SCHRANKEN = [s for s in bauaufsicht.SCHRANKEN if s is not schranke_geheimnisse]
-    schranke_loeschen.FEHLENDES_IST_HARMLOS = False  # Ziele fehlen hier nur, weil sie längst gelöscht sind
+    schranke_loeschen.FEHLENDES_IST_HARMLOS = False  # targets are only missing here because they were deleted long ago
 
     gesamt, tage = 0, set()
     befunde = Counter()
@@ -507,7 +507,7 @@ def main():
         tage.add(tag)
         try:
             befund = bauaufsicht.entscheide({"tool_name": werkzeug, "tool_input": {"command": befehl}, "cwd": cwd})
-        except Exception as fehler:  # ein Absturz hier wäre im Hook eine Sperre: sichtbar machen statt abbrechen
+        except Exception as fehler:  # a crash here would be a block in the hook: show it instead of aborting
             befund = {"urteil": "absturz", "schranke": type(fehler).__name__, "grund": str(fehler)}
         if befund and UNKLAR in befund["grund"]:
             unklar += 1
@@ -516,11 +516,11 @@ def main():
             je_schranke[(befund["schranke"], befund["urteil"])] += 1
 
     treffer = sum(befunde.values())
-    print(f"{gesamt} Befehle an {len(tage)} Tagen")
-    print(f"{treffer} Befunde, das sind {treffer / max(len(tage), 1):.1f} pro Tag ({len(befunde)} verschiedene)")
+    print(f"{gesamt} commands on {len(tage)} days")
+    print(f"{treffer} findings, that is {treffer / max(len(tage), 1):.1f} per day ({len(befunde)} different ones)")
     for (schranke, urteil), anzahl in sorted(je_schranke.items()):
         print(f"  {schranke}: {anzahl}x {urteil}")
-    print(f"{unklar} weitere nicht beurteilbar: Ordner oder Zweig gibt es heute nicht mehr")
+    print(f"{unklar} more cannot be judged: the folder or branch no longer exists today")
     print()
     for (urteil, schranke, grund, befehl), anzahl in befunde.most_common(None if args.alle else 40):
         kurz = " ".join(befehl.split())

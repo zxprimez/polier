@@ -1,4 +1,4 @@
-"""Bestand je Artikel."""
+"""Stock per article."""
 
 
 class Bestand:

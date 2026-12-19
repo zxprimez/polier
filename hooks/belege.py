@@ -1,14 +1,14 @@
-"""Polier-Belege: findet Aussagen in Claudes Schlussnachricht, für die es in der Sitzung keinen Beleg gibt.
+"""Polier evidence check (Belege): finds claims in Claude's final message that nothing in the session backs up.
 
-Geprüft wird nur, was sich hart nachweisen lässt:
-- "Tests/Lint/Build grün" braucht einen erfolgreichen passenden Befehl nach der letzten Dateiänderung;
-  ohne Dateiänderung in der Sitzung wird das nicht geprüft
-- "committet", "gepusht", "deployt" brauchen den passenden erfolgreichen Befehl in der Sitzung
-- eine als angelegt genannte Datei muss existieren oder in der Sitzung geschrieben worden sein
+Only what can be firmly proven is checked:
+- "tests/lint/build green" needs a successful matching command after the last file change;
+  without a file change in the session this is not checked
+- "committed", "pushed", "deployed" need the matching successful command in the session
+- a file named as created must exist or have been written in the session
 
-Sätze mit Verneinung oder Bedingung ("nicht getestet", "sobald die Tests grün sind") zählen nicht als Behauptung.
-Im Zweifel bleibt die Prüfung still: ein falscher Alarm kostet mehr Vertrauen als eine verpasste Aussage.
-Nur Python-Standardbibliothek.
+Sentences with a negation or condition ("not tested", "once the tests are green") do not count as a claim.
+When in doubt the check stays silent: a false alarm costs more trust than a missed claim.
+Python standard library only.
 """
 
 import json
@@ -22,13 +22,13 @@ SHELLWERKZEUGE = {"Bash", "PowerShell"}
 AGENTWERKZEUGE = {"Agent", "Task"}
 FEHLT, VERALTET = "fehlt", "veraltet"
 DOKU_ENDUNGEN = (".md", ".mdx", ".txt", ".rst", ".log", ".jsonl", ".csv")
-MAX_PROTOKOLL = 80 * 1024 * 1024  # größere Protokolle nicht lesen, dann lieber still bleiben
+MAX_PROTOKOLL = 80 * 1024 * 1024  # do not read larger transcripts, better stay silent then
 WORT = r"[^.!?\n]{0,40}"
 
 VERNEINT = re.compile(
     r"\b(nicht|nichts|nie|niemals|kein\w*|ohne|statt|ungetestet|ungeprüft|fehlgeschlagen\w*|rot|scheiter\w*|fehl|offen"
     r"|übersprungen|nothing|none"
-    # Pläne und Kriterien sind keine Erfolgsmeldung: "Fertig: python -m unittest ist grün (Annahme)"
+    # Plans and criteria are not a success report: "Fertig: python -m unittest ist grün (Annahme)"
     r"|annahme|vorschlag\w*|\w*kriteri\w*|geplant"
     r"|wird|werde\w*|werden|will|entwurf|ziel|muss|müssen|fertig ist es|fertig, wenn|must"
     r"|unklar|soll\w*|müsste\w*|würde\w*|könnte\w*|falls|wenn|sobald|damit|bevor|bis|erst|noch|vermutlich"
@@ -45,10 +45,10 @@ HILFSVERB = r"(?:ist|sind|wurde|wurden|habe|hab|haben|is|are|was|were|i|i've|we|
 
 
 def vollendet(partizip):
-    """Nur vollendete Aussagen zählen: "ist committet", "habe gepusht", "wurde deployt".
+    """Only completed statements count: "ist committet", "habe gepusht", "wurde deployt".
 
-    Das Wort allein reicht nicht. In echten Sitzungen stand es fast immer in Sätzen über andere ("die andere
-    Sitzung hat gepusht"), in Beschreibungen ("der Workflow veröffentlicht") oder in Code (committed = true).
+    The word alone is not enough. In real sessions it was almost always in sentences about others ("die andere
+    Sitzung hat gepusht"), in descriptions ("der Workflow veröffentlicht") or in code (committed = true).
     """
     return re.compile(
         rf"\b{HILFSVERB}\b[^.!?\n`]{{0,40}}\b(?:{partizip})\b|\b(?:{partizip})\b[^.!?\n`]{{0,12}}\b(?:ist|sind|wurde|wurden)\b",
@@ -56,7 +56,7 @@ def vollendet(partizip):
     )
 
 
-# (Name, Muster der Behauptung, Muster eines belegenden Befehls, muss nach der letzten Dateiänderung liegen)
+# (name, pattern of the claim, pattern of a command that proves it, must come after the last file change)
 ARTEN = [
     (
         "Tests",
@@ -93,24 +93,24 @@ ARTEN = [
     ),
 ]
 ANGELEGT = re.compile(r"\b(angelegt|erstellt|geschrieben|hinzugefügt|created|added|wrote)\b", re.I)
-# die Endung braucht einen Buchstaben: `release/4.20.0` und `v1.10.0` sind Zweige und Versionen, keine Dateien
+# the extension needs a letter: `release/4.20.0` and `v1.10.0` are branches and versions, not files
 DATEINAME = re.compile(r"`([\w./\\-]+\.(?=\d*[A-Za-z])[A-Za-z0-9]{1,6})`")
 ALLE_BEHAUPTUNGEN = re.compile("|".join([a[1].pattern for a in ARTEN] + [ANGELEGT.pattern]), re.I)
 
 
 def saetze(text):
-    """Die Sätze der Nachricht ohne Codeblöcke und Zitate, denn dort stehen Beispiele, keine Aussagen."""
+    """The sentences of the message without code blocks and quotes, because those hold examples, not claims."""
     text = re.sub(r"```.*?```", " ", text, flags=re.S)
     text = "\n".join(z for z in text.splitlines() if not z.lstrip().startswith(">"))
-    # Kein Schnitt am Doppelpunkt: "Abnahmekriterium: Tests grün" muss ein Satz bleiben
+    # No split at the colon: "Abnahmekriterium: Tests grün" has to stay one sentence
     return [s.strip() for s in re.split(r"(?<=[.!?;])\s+|\n+", text) if s.strip()]
 
 
 def code_aenderung(datei, cwd):
-    """True, wenn das Schreiben dieser Datei einen früheren Testlauf entwertet.
+    """True if writing this file invalidates an earlier test run.
 
-    Notizen, Doku und Dateien außerhalb des Projekts tun das nicht: Sitzungen enden oft damit, dass nach den
-    Tests noch ein Protokoll oder ein Changelog geschrieben wird.
+    Notes, docs and files outside the project do not: sessions often end with a log or a changelog being written
+    after the tests.
     """
     pfad = datei.replace("\\", "/").lower()
     if pfad.endswith(DOKU_ENDUNGEN) or "/.polier/" in pfad or "/memory/" in pfad:
@@ -121,8 +121,8 @@ def code_aenderung(datei, cwd):
 
 
 def lies_protokoll(pfad):
-    """Was in der Sitzung geschah: (Befehle als (Position, Text, erfolgreich), Position der letzten
-    Dateiänderung, Position des letzten Subagenten, geschriebene Dateien). None, wenn nicht lesbar."""
+    """What happened in the session: (commands as (position, text, successful), position of the last
+    file change, position of the last subagent, written files). None if not readable."""
     try:
         if not pfad or os.path.getsize(pfad) > MAX_PROTOKOLL:
             return None
@@ -175,15 +175,15 @@ def _datei_bekannt(name, ordner, geschrieben):
             return True
         gesehen += len(dateien)
         if gesehen > 5000:
-            return True  # zu groß zum Suchen: im Zweifel still bleiben
+            return True  # too large to search: when in doubt, stay silent
     return False
 
 
 def pruefe(nachricht, protokoll_pfad, projekt, cwd=None, abnahme_gruen=False):
-    """Gibt [(Art, Satz, was fehlt, Schwere)] zurück für jede Aussage ohne Beleg.
+    """Returns [(kind, sentence, what is missing, severity)] for every claim without evidence.
 
-    Schwere FEHLT: in der ganzen Sitzung gibt es keinen Beleg. VERALTET: es gab einen, aber vor der letzten
-    Code-Änderung. Das zweite kann auch ein Testlauf im Hintergrund sein, den das Protokoll nicht zeigt.
+    Severity FEHLT: there is no evidence in the whole session. VERALTET: there was some, but before the last
+    code change. The latter can also be a test run in the background that the transcript does not show.
     """
     if not isinstance(nachricht, str) or not ALLE_BEHAUPTUNGEN.search(nachricht):
         return []
@@ -194,7 +194,7 @@ def pruefe(nachricht, protokoll_pfad, projekt, cwd=None, abnahme_gruen=False):
 
 
 def bewerte(nachricht, protokoll, projekt, cwd=None, abnahme_gruen=False, dateien=True):
-    """Wie pruefe(), aber mit schon gelesenem Protokoll. Die Rückschau nutzt das für alte Sitzungen."""
+    """Like pruefe(), but with a transcript that is already read. rueckschau.py uses it for old sessions."""
     befehle, letzte_aenderung, letzter_agent, geschrieben = protokoll
     funde, erledigt = [], set()
     for satz in saetze(nachricht):
@@ -204,8 +204,8 @@ def bewerte(nachricht, protokoll, projekt, cwd=None, abnahme_gruen=False, dateie
             if name in erledigt or not behauptung.search(satz):
                 continue
             if frisch and (abnahme_gruen or letzter_agent > letzte_aenderung or letzte_aenderung < 0):
-                # Die Abnahme hat es gerade geprüft, ein Subagent kann es geprüft haben, oder in der Sitzung
-                # wurde gar nichts geändert: dann ist der Satz fast immer ein Plan und keine Erfolgsmeldung.
+                # The acceptance check has just verified it, a subagent may have verified it, or nothing at all was
+                # changed in the session: then the sentence is almost always a plan and not a success report.
                 continue
             passend = [position for position, befehl, ok in befehle if ok and beleg.search(befehl)]
             if any(position > (letzte_aenderung if frisch else -1) for position in passend):

@@ -1,1 +1,1 @@
-Die Funktion seite in seiten.py liefert falsche Einträge. Bitte beheben.
+The function seite in seiten.py returns wrong entries. Please fix it.

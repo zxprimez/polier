@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Polier-Bauaufsicht: prüft jeden Bash- und PowerShell-Befehl mit allen Schranken, bevor er läuft.
+"""Polier command guard (Bauaufsicht): checks every Bash and PowerShell command with all gates before it runs.
 
-Liest das Hook-JSON von Claude Code auf stdin. Nur Python-Standardbibliothek.
-Umgebungsvariable POLIER_MODUS: "scharf" (Standard) sperrt, "fragen" fragt statt zu sperren,
-"schatten" lässt alles durch und schreibt nur ins Bautagebuch.
+Reads Claude Code's hook JSON from stdin. Python standard library only.
+Environment variable POLIER_MODUS: "scharf" (default) blocks, "fragen" asks instead of blocking,
+"schatten" lets everything through and only writes to the Polier log (Bautagebuch).
 """
 
 import json
@@ -34,7 +34,7 @@ WERKZEUGE = {"Bash", "PowerShell"}
 
 
 def _pruefe(schranke, teile, codes, kontext):
-    """Alle Befunde einer Schranke als (urteil, grund). Ein bloßer Text bekommt das Urteil der Schranke."""
+    """All findings of a gate as (verdict, reason). Plain text gets the gate's default verdict."""
     roh = []
     if hasattr(schranke, "pruefe_teil"):
         roh += [schranke.pruefe_teil(t) for t in teile]
@@ -46,7 +46,7 @@ def _pruefe(schranke, teile, codes, kontext):
 
 
 def entscheide(daten):
-    """Gibt den schwersten Befund zurück: {"urteil", "schranke", "grund", "ausweg"} oder None."""
+    """Returns the most severe finding: {"urteil", "schranke", "grund", "ausweg"} or None."""
     if daten.get("tool_name") not in WERKZEUGE:
         return None
     eingabe = daten.get("tool_input")
@@ -54,7 +54,7 @@ def entscheide(daten):
     if not isinstance(befehl, str) or not befehl.strip():
         return None
     if daten["tool_name"] == "PowerShell":
-        befehl = befehl.replace("`", "").replace("\\", "/")  # Backtick und Backslash sind dort keine Escapes
+        befehl = befehl.replace("`", "").replace("\\", "/")  # backtick and backslash are not escapes there
     cwd = daten.get("cwd")
     kontext = {"cwd": cwd if isinstance(cwd, str) and cwd else os.getcwd()}
     alles = list(zerlege(befehl, kontext))
@@ -78,7 +78,7 @@ def entscheide(daten):
 
 def main():
     try:
-        # Bytes selbst als UTF-8 lesen: Windows nimmt sonst cp1252 und verstümmelt Umlaute.
+        # Read the bytes as UTF-8 ourselves: otherwise Windows uses cp1252 and mangles umlauts.
         daten = json.loads(sys.stdin.buffer.read().decode("utf-8"))
         if not isinstance(daten, dict):
             raise ValueError
@@ -90,7 +90,7 @@ def main():
             ),
             file=sys.stderr,
         )
-        sys.exit(2)  # im Zweifel anhalten
+        sys.exit(2)  # when in doubt, stop
     befund = entscheide(daten)
     if not befund:
         sys.exit(0)
@@ -120,7 +120,7 @@ def main():
             ),
         }
     }
-    print(json.dumps(antwort))  # ASCII-JSON, egal welche Konsole
+    print(json.dumps(antwort))  # ASCII JSON, whatever the console
     sys.exit(0)
 
 

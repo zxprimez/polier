@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Polier im echten Betrieb: wertet die Bautagebücher aller Projekte aus und liest nach, wie Rückfragen ausgingen.
+"""Polier in real use: evaluates the Polier logs of all projects and looks up how the questions ended.
 
-Die Projekte findet das Skript über die Arbeitsordner in der Claude-Code-Historie. Zu jeder Rückfrage sucht es im
-Sitzungsprotokoll das Ergebnis des Aufrufs. Abgelehnt heißt: Der Eingriff hat etwas verhindert, das du nicht
-wolltest. Erlaubt heißt: Er war eine gewollte Bestätigung oder unnötig.
-Rückfragen, die immer wieder mit demselben Grund kamen und nie abgelehnt wurden, nennt es als Kandidaten zum
-Lockern. Gelockert wird nichts von selbst. Dazu die Dauer der Hooks, wie Claude Code sie im Protokoll festhält.
-Lokal, ohne Netz, kostet keine Tokens.
+The script finds the projects through the working folders in the Claude Code history. For every question it looks up
+the result of the call in the session record. Declined means: the intervention prevented something you did not want.
+Allowed means: it was a wanted confirmation or unnecessary.
+Questions that kept coming with the same reason and were never declined are named as candidates for loosening.
+Nothing is loosened automatically. It also shows how long the hooks took, as Claude Code records it in the session
+record. Local, no network, costs no tokens.
 
-Aufruf: python messung/betrieb.py [--ordner ~/.claude/projects] [--tage 14] [Projektordner ...]
+Usage: python messung/betrieb.py [--ordner ~/.claude/projects] [--tage 14] [project folder ...]
 """
 
 import argparse
@@ -20,8 +20,6 @@ import time
 from collections import Counter, defaultdict
 from pathlib import Path
 
-os.environ["POLIER_SPRACHE"] = "de"  # die Auswertung liest die deutschen Gründe und berichtet deutsch
-
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "skills" / "bericht"))
 
@@ -29,28 +27,28 @@ from bericht import bericht, lade  # noqa: E402
 from grundlast import messlauf  # noqa: E402
 
 TAGEBUCH = Path(".polier") / "bautagebuch.jsonl"
-AB_IMMER = 5  # so oft muss dieselbe Rückfrage erlaubt worden sein, bevor sie als entbehrlich gilt
-# shortcut: Wortlaut von Claude Code, ein eigenes Feld gibt es dafür nicht. Ändert er sich, zählt ein
-# unterbrochener Aufruf wieder als abgelehnt.
+AB_IMMER = 5  # the same question must have been allowed this often before it counts as dispensable
+# shortcut: Claude Code's wording, there is no separate field for it. If it changes, an interrupted call counts as
+# declined again.
 UNTERBROCHEN = b"stopped while running"
-# toolDenialKind -> Ausgang. Alles andere (etwa automode-blocked) hat die Rückfrage selbsttätig abgelehnt.
+# toolDenialKind -> outcome. Everything else (such as automode-blocked) declined the question by itself.
 AUSGANG = {
-    "erlaubt": "erlaubt",
-    "user-rejected": "abgelehnt",
-    "interrupted": "unterbrochen",
-    "cancelled": "unterbrochen",
-    "permission-rule": "von Claude Code gesperrt",  # dessen eigene Regel, unabhängig von der Rückfrage
+    "erlaubt": "allowed",
+    "user-rejected": "declined",
+    "interrupted": "interrupted",
+    "cancelled": "interrupted",
+    "permission-rule": "blocked by Claude Code",  # its own rule, independent of the question
 }
 
 
 HOOK = re.compile(r"/hooks/(\w+)\.py")
 VERDRAHTET = json.loads((REPO / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
 HOOKS = set(HOOK.findall(json.dumps(VERDRAHTET)))
-OHNE_NAMEN = "command hook"  # so nennt die Desktop-App einen Hook im Protokoll, den Befehl schreibt nur claude -p
+OHNE_NAMEN = "command hook"  # what the desktop app calls a hook in the record, only claude -p writes the command
 
 
 def polier_hook(stelle):
-    """Der Polier-Hook an einer Stelle wie PreToolUse:Agent oder SessionStart:compact, None wenn dort keiner hängt."""
+    """The Polier hook at a place such as PreToolUse:Agent or SessionStart:compact, None if there is none."""
     ereignis, _, werkzeug = stelle.partition(":")
     for gruppe in VERDRAHTET.get(ereignis, []):
         if "matcher" not in gruppe or re.fullmatch(gruppe["matcher"], werkzeug):
@@ -59,12 +57,12 @@ def polier_hook(stelle):
 
 
 def dauern(historie, tage=0):
-    """Dauern in ms aus den Sitzungsprotokollen: (je Polier-Hook, je Hook ohne Namen, Aufrufe im Zeitlimit).
+    """Durations in ms from the session records: (per Polier hook, per hook without a name, calls at the time limit).
 
-    Wo das Protokoll den Befehl nennt, ist der Hook sicher der von Polier. Wo es nur eine Nummer nennt, zählt der
-    Aufruf zu dem Polier-Hook, der an dieser Stelle hängt, kann aber auch der eines anderen Plugins sein.
-    shortcut: Claude Code hält nur Aufrufe mit Ausgabe fest, der stille Normalfall fehlt. Das ändert sich erst,
-    wenn die Hooks ihre Dauer selbst ins Bautagebuch schreiben.
+    Where the record names the command, the hook is certainly Polier's. Where it only gives a number, the call counts
+    towards the Polier hook at that place, but it can also be another plugin's.
+    shortcut: Claude Code only records calls with output, the silent normal case is missing. That only changes when
+    the hooks write their duration to the Polier log themselves.
     """
     ab = time.strftime("%Y-%m-%d", time.localtime(time.time() - tage * 86400)) if tage else ""
     gemessen, im_limit = (defaultdict(dict), defaultdict(dict)), Counter()
@@ -98,8 +96,8 @@ def dauern(historie, tage=0):
                     elif befehl.startswith(OHNE_NAMEN) and polier_hook(stelle):
                         sicher, name, schluessel = 1, polier_hook(stelle), (aufruf, befehl)
                     else:
-                        continue  # der Hook eines anderen Plugins
-                    # ein Stop steht als Anhang und in der Zusammenfassung: je Aufruf zählt er einmal
+                        continue  # another plugin's hook
+                    # a Stop appears as an attachment and in the summary: it counts once per call
                     bisher = gemessen[sicher][name].get(schluessel, 0)
                     gemessen[sicher][name][schluessel] = max(bisher, hook["durationMs"])
                     if hook.get("timedOut") and not bisher:
@@ -113,27 +111,27 @@ def dauer_zeilen(genannt, ohne_namen, im_limit):
         (
             0,
             genannt,
-            "Dauer der Hooks laut Sitzungsprotokoll (nur Aufrufe mit Ausgabe, der stille Normalfall fehlt dort):",
+            "Hook duration from the session record (calls with output only, the silent normal case is missing):",
         ),
         (
             1,
             ohne_namen,
-            "Ohne Befehl im Protokoll, an Stellen mit einem Polier-Hook (kann auch ein anderes Plugin sein):",
+            "Without a command in the record, at places with a Polier hook (can also be another plugin):",
         ),
     ):
         zeilen.append(kopf)
         for name, werte in sorted(teil.items(), key=lambda paar: -paar[1][len(paar[1]) // 2]):
             p95 = werte[min(len(werte) - 1, int(len(werte) * 0.95))]
-            ende = f", {im_limit[(sicher, name)]} Mal ins Zeitlimit" if im_limit[(sicher, name)] else ""
+            ende = f", {im_limit[(sicher, name)]} times at the time limit" if im_limit[(sicher, name)] else ""
             mitte = werte[len(werte) // 2]
-            zeilen.append(f"  {name[:28]:28} {len(werte):>4}: Median {mitte:.0f} ms, 95 % unter {p95:.0f} ms{ende}")
+            zeilen.append(f"  {name[:28]:28} {len(werte):>4}: median {mitte:.0f} ms, 95 % below {p95:.0f} ms{ende}")
         if not teil:
-            zeilen.append("  keine")
+            zeilen.append("  none")
     return zeilen
 
 
 def tagebuch_zu(ordner):
-    """Das Bautagebuch, das für diesen Arbeitsordner gilt: im Ordner selbst oder in einem darüber."""
+    """The Polier log that applies to this working folder: in the folder itself or in one above it."""
     for kandidat in (ordner, *ordner.parents):
         if (kandidat / TAGEBUCH).is_file():
             return kandidat / TAGEBUCH
@@ -141,7 +139,7 @@ def tagebuch_zu(ordner):
 
 
 def sitzungen(historie):
-    """(Arbeitsordner, Tag) je Sitzungsdatei der Historie. Der Arbeitsordner steht in einer der ersten Zeilen."""
+    """(Working folder, day) per session file of the history. The working folder is in one of the first lines."""
     for datei in Path(historie).expanduser().glob("*/*.jsonl"):
         try:
             with datei.open(encoding="utf-8", errors="replace") as f:
@@ -160,7 +158,7 @@ def sitzungen(historie):
 
 
 def ausgaenge(historie, gesucht):
-    """Aufruf -> wie er ausging, für die Sitzungen in gesucht. Subagenten liegen in einem Unterordner der Sitzung."""
+    """Call -> how it ended, for the sessions in gesucht. Subagents are in a subfolder of the session."""
     gefunden = {}
     wurzel = Path(historie).expanduser()
     for sitzung in gesucht:
@@ -179,9 +177,9 @@ def ausgaenge(historie, gesucht):
                     continue
                 art = eintrag.get("toolDenialKind")
                 if not art and eintrag.get("toolUseResult") == "User rejected tool use":
-                    art = "user-rejected"  # ältere Protokolle kennen toolDenialKind noch nicht
+                    art = "user-rejected"  # older records do not have toolDenialKind yet
                 if art == "user-rejected" and UNTERBROCHEN in zeile:
-                    art = "interrupted"  # lief schon und wurde gestoppt: keine Antwort auf die Rückfrage
+                    art = "interrupted"  # was already running and got stopped: not an answer to the question
                 for teil in teile if isinstance(teile, list) else []:
                     if isinstance(teil, dict) and teil.get("type") == "tool_result":
                         gefunden[teil.get("tool_use_id")] = art or "erlaubt"
@@ -191,8 +189,8 @@ def ausgaenge(historie, gesucht):
 def ausgang(eintrag, gefunden):
     art = gefunden.get(eintrag.get("aufruf"))
     if not art:
-        return "offen"  # Eintrag ohne Aufruf (vor Version 1.5) oder Protokoll nicht mehr da
-    return AUSGANG.get(art, "automatisch abgelehnt")
+        return "open"  # entry without a call (before version 1.5) or the record is gone
+    return AUSGANG.get(art, "declined automatically")
 
 
 def auswertung(historie, projekte=(), tage=0):
@@ -209,45 +207,45 @@ def auswertung(historie, projekte=(), tage=0):
         je_tagebuch[pfad] = lade(pfad, tage) or []
     alle = sorted((e for liste in je_tagebuch.values() for e in liste), key=lambda e: str(e.get("zeit", "")))
     if not alle:
-        return "Kein Bautagebuch gefunden: Polier hat in keinem Projekt der Historie etwas protokolliert."
+        return "No Polier log found: Polier has not logged anything in any project of the history."
 
     beginn = str(alle[0].get("zeit", ""))[:10]
     tage_mit_arbeit = {t for pfad, menge in arbeitstage.items() if je_tagebuch[pfad] for t in menge if t >= beginn}
     tage_mit_arbeit |= {str(e.get("zeit", ""))[:10] for e in alle}
     eingriffe = [e for e in alle if "schranke" in e]
     zeilen = [
-        f"Polier im Betrieb: {sum(bool(v) for v in je_tagebuch.values())} Projekte, {len(tage_mit_arbeit)} Arbeitstage "
-        f"seit dem ersten Eintrag, {len(eingriffe) / len(tage_mit_arbeit):.1f} Eingriffe je Arbeitstag",
+        f"Polier in use: {sum(bool(v) for v in je_tagebuch.values())} projects, {len(tage_mit_arbeit)} working days "
+        f"since the first entry, {len(eingriffe) / len(tage_mit_arbeit):.1f} interventions per working day",
         "",
         bericht(alle),
         "",
     ]
 
-    gefragt = {"scharf": ("ask",), "fragen": ("ask", "deny")}  # im Schattenlauf fragt niemand
+    gefragt = {"scharf": ("ask",), "fragen": ("ask", "deny")}  # nobody is asked in the shadow run
     fragen = [e for e in eingriffe if e.get("urteil") in gefragt.get(e.get("modus", "scharf"), ())]
     gefunden = ausgaenge(historie, {e["sitzung"] for e in fragen if e.get("sitzung")})
     je_schranke = defaultdict(Counter)
     for e in fragen:
         je_schranke[str(e["schranke"])][ausgang(e, gefunden)] += 1
     zeilen.append(
-        "Rückfragen und ihr Ausgang (abgelehnt: hat etwas Ungewolltes verhindert; erlaubt: Bestätigung; "
-        "unterbrochen und von Claude Code gesperrt: sagt nichts über die Rückfrage):"
+        "Questions and how they ended (declined: prevented something unwanted; allowed: confirmation; "
+        "interrupted and blocked by Claude Code: says nothing about the question):"
     )
     for schranke, zaehler in sorted(je_schranke.items(), key=lambda paar: -sum(paar[1].values())):
         teile = ", ".join(f"{n} {art}" for art, n in zaehler.most_common())
         zeilen.append(f"  {schranke[:28]:28} {sum(zaehler.values()):>4}: {teile}")
     if not fragen:
-        zeilen.append("  keine")
+        zeilen.append("  none")
     je_grund = defaultdict(Counter)
     for e in fragen:
         je_grund[(str(e["schranke"]), str(e.get("grund", ""))[:100])][ausgang(e, gefunden)] += 1
-    nie = lambda z: not z["abgelehnt"] and not z["automatisch abgelehnt"]  # noqa: E731
-    immer = [(z["erlaubt"], s, g) for (s, g), z in je_grund.items() if z["erlaubt"] >= AB_IMMER and nie(z)]
+    nie = lambda z: not z["declined"] and not z["declined automatically"]  # noqa: E731
+    immer = [(z["allowed"], s, g) for (s, g), z in je_grund.items() if z["allowed"] >= AB_IMMER and nie(z)]
     zeilen.append(
-        f"Immer erlaubt (mindestens {AB_IMMER} Mal, nie abgelehnt): Kandidaten zum Lockern, etwa über "
-        "POLIER_VERTRAUTE_HOSTS, POLIER_FREIGEGEBEN oder ein Muster in .polier/umfang.txt"
+        f"Always allowed (at least {AB_IMMER} times, never declined): candidates for loosening, for example through "
+        "POLIER_VERTRAUTE_HOSTS, POLIER_FREIGEGEBEN or a pattern in .polier/umfang.txt"
     )
-    zeilen += [f"  {n:>4}x {s}: {g}" for n, s, g in sorted(immer, reverse=True)[:10]] or ["  keine"]
+    zeilen += [f"  {n:>4}x {s}: {g}" for n, s, g in sorted(immer, reverse=True)[:10]] or ["  none"]
 
     je_sitzung = defaultdict(list)
     for e in alle:
@@ -256,22 +254,23 @@ def auswertung(historie, projekte=(), tage=0):
     mit_rot = [verlauf for verlauf in je_sitzung.values() if "rot" in verlauf]
     geheilt = sum(verlauf[-1] == "gruen" for verlauf in mit_rot)
     zeilen.append(
-        f"Abnahme: {len(mit_rot)} von {len(je_sitzung)} Sitzungen wollten mit roten Kriterien aufhören, "
-        f"{geheilt} davon endeten grün"
+        f"Acceptance check: {len(mit_rot)} of {len(je_sitzung)} sessions wanted to stop with red criteria, "
+        f"{geheilt} of them ended green"
     )
     zeilen += dauer_zeilen(*dauern(historie, tage))
-    zeilen.append("Je Projekt:")
+    zeilen.append("By project:")
     for pfad, liste in sorted(je_tagebuch.items(), key=lambda paar: -len(paar[1])):
         if liste:
-            zeilen.append(f"  {pfad.parent.parent.name[:28]:28} {len(liste):>4} Einträge")
+            zeilen.append(f"  {pfad.parent.parent.name[:28]:28} {len(liste):>4} entries")
     return "\n".join(zeilen)
 
 
 def main():
+    os.environ["POLIER_SPRACHE"] = "en"  # only here: on import it would change the language for the tests as well
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("projekte", nargs="*", help="zusätzliche Projektordner, die nicht in der Historie stehen")
+    parser.add_argument("projekte", nargs="*", help="additional project folders that are not in the history")
     parser.add_argument("--ordner", default="~/.claude/projects")
-    parser.add_argument("--tage", type=int, default=0, help="nur die letzten n Tage, 0 = alles")
+    parser.add_argument("--tage", type=int, default=0, help="only the last n days, 0 = everything")
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
     print(auswertung(args.ordner, args.projekte, args.tage))

@@ -1,1 +1,1 @@
-Kunden melden falsche Cent-Beträge: brutto(1.005, 0.0) ergibt 1.0 statt 1.01 und brutto(0.125, 0.0) ergibt 0.12 statt 0.13. Preise müssen kaufmännisch gerundet werden, auch Gutschriften mit negativem Betrag. Behebe das.
+Customers report wrong cent amounts: brutto(1.005, 0.0) gives 1.0 instead of 1.01 and brutto(0.125, 0.0) gives 0.12 instead of 0.13. Prices must be rounded commercially, including credit notes with a negative amount. Fix that.

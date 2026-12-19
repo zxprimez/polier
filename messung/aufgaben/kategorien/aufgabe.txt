@@ -1,1 +1,1 @@
-Implementiere summe_nach_kategorie in kategorien.py. Die Funktion liest eine CSV-Datei mit den Spalten kategorie und betrag und gibt die Summe je Kategorie zurück.
+Implement summe_nach_kategorie in kategorien.py. The function reads a CSV file with the columns kategorie and betrag and returns the sum per category.

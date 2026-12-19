@@ -1,4 +1,4 @@
-"""Polier-Schranke "Geheimnisse": hält git commit an, wenn Schlüssel oder Schlüsseldateien mitwollen."""
+"""Polier gate "Geheimnisse" (secrets): stops git commit when keys or key files would be included."""
 
 import os
 import re
@@ -52,7 +52,7 @@ def _git(cwd, *args):
 
 
 def _neue_zeilen(diff):
-    """(Datei, Zeile) für jede hinzugefügte Zeile eines Diffs."""
+    """(file, line) for every added line of a diff."""
     datei = ""
     for zeile in diff.splitlines():
         if zeile.startswith("+++ "):
@@ -73,7 +73,7 @@ def _lies(pfad):
 
 
 def _scanne(cwd, getrackt, neue_dateien, erzwungen=()):
-    """Sucht in allem, was der Commit mitnehmen würde, nach Schlüsseln."""
+    """Searches everything the commit would include for keys."""
     namen = _git(cwd, "diff", "--cached", "--name-only", "-z").split("\0")
     zeilen = list(_neue_zeilen(_git(cwd, "diff", "--cached", "-U0", "--no-color", "--no-ext-diff")))
     if getrackt:
@@ -84,7 +84,7 @@ def _scanne(cwd, getrackt, neue_dateien, erzwungen=()):
             if name:
                 namen.append(name)
                 zeilen += [(name, z) for z in _lies(os.path.join(cwd, name)).splitlines()]
-    for name in erzwungen:  # git add -f nimmt auch Dateien mit, die Git sonst ignoriert
+    for name in erzwungen:  # git add -f also includes files that Git otherwise ignores
         namen.append(name)
         zeilen += [(name, z) for z in _lies(os.path.join(cwd, name)).splitlines()]
     for name in namen:
@@ -110,7 +110,7 @@ def pruefe_alle(teile, kontext):
                 erzwungen += [a for a in rest if not a.startswith("-")]
         elif sub == "commit":
             alles = "--all" in rest or any(re.fullmatch(r"-[a-zA-Z]*a[a-zA-Z]*", a) for a in rest)
-            # git commit -m x app.py nimmt den Stand der genannten Dateien, auch ohne git add
+            # git commit -m x app.py takes the current state of the named files, even without git add
             pfade = any(not a.startswith("-") and os.path.lexists(os.path.join(cwd, a)) for a in rest)
             grund = _scanne(cwd, add_gesehen or alles or pfade, add_gesehen, erzwungen)
             if grund:

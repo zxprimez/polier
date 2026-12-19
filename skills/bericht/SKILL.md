@@ -1,12 +1,12 @@
 ---
 name: bericht
-description: Wertet das Bautagebuch aus / Reports on the Polier log
+description: Reports on the Polier log
 disable-model-invocation: true
-argument-hint: "[Tage]"
+argument-hint: "[days]"
 ---
 
-# Bericht
+# Bericht (report)
 
-Führe `python3 bericht.py <Projektordner> $ARGUMENTS` aus diesem Skill-Ordner aus (unter Windows `python`) und gib die Ausgabe unverändert wieder. Schreib darunter höchstens zwei Sätze: was die Person daraus ableiten sollte, und nur, wenn unter "Auffällig" etwas steht. Lies das Tagebuch nicht selbst und erfinde keine Zahlen.
+Run `python3 bericht.py <project folder> $ARGUMENTS` from this skill folder (`python` on Windows) and repeat the output unchanged. Below it write at most two sentences on what the person should take from it, and only if the section on anything unusual ("Auffällig" in German) has entries. Do not read the log yourself and do not invent figures.
 
-Antworte und schreib in der Sprache der Person.
+Answer and write in the person's language.

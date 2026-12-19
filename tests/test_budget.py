@@ -1,4 +1,4 @@
-"""Prüft das Agentenbudget, die Anweisung vor der Komprimierung und den Umfangs-Hinweis beim Sitzungsstart."""
+"""Tests the subagent budget, the instruction before compaction and the scope hint at session start."""
 
 import json
 import os
@@ -12,7 +12,7 @@ from test_schreibschutz import HOOKS, Projekt, hook
 
 
 def protokoll(projekt, starts, nebenkette=0):
-    """Ein Sitzungsprotokoll mit so vielen Subagenten-Starts; nebenkette = Starts aus einem Subagenten heraus."""
+    """A session log with this many subagent starts; nebenkette = starts from within a subagent."""
     zeilen = []
     for nummer in range(starts + nebenkette):
         nutzung = {"type": "tool_use", "id": f"t{nummer}", "name": "Agent", "input": {"prompt": "x"}}
@@ -59,7 +59,7 @@ class Agentenbudget(Projekt):
         self.assertEqual(self.urteil(10, {"POLIER_AGENTEN_MAX": "kaputt"}), "ask")
 
     def test_zaehlt_weder_den_laufenden_aufruf_noch_subagenten_von_subagenten(self):
-        self.assertEqual(self.urteil(10, dieser="t9"), "allow")  # t9 steht schon im Protokoll: es ist Nummer 10
+        self.assertEqual(self.urteil(10, dieser="t9"), "allow")  # t9 is already in the log: it is number 10
         self.assertEqual(self.urteil(5, nebenkette=20), "allow")
 
     def test_kolonne_und_schattenlauf_fragen_nicht(self):
@@ -71,7 +71,7 @@ class Agentenbudget(Projekt):
         self.assertEqual((eintrag["schranke"], eintrag["modus"]), ("Agentenbudget", "schatten"))
 
     def test_mehrere_starts_in_einer_nachricht_ueberspringen_die_grenze_nicht(self):
-        # neun frühere Starts, dann drei auf einmal: Der zweite der drei ist Nummer 11 und muss fragen
+        # nine earlier starts, then three at once: the second of the three is number 11 and has to ask
         pfad = protokoll(self.projekt, 12)
         urteile = []
         for dieser in ("t9", "t10", "t11"):
@@ -86,7 +86,7 @@ class Agentenbudget(Projekt):
 
 
 class Modellwahl(Projekt):
-    """POLIER_SUBAGENTEN_MODELL: Subagenten ohne Modellangabe starten auf dem gewünschten, billigeren Modell."""
+    """POLIER_SUBAGENTEN_MODELL: subagents without a model start on the requested, cheaper model."""
 
     def eingabe_nach_hook(self, sitzung="claude-opus-5-5", wunsch="sonnet", handwerker="", **eingabe):
         pfad = self.projekt / "sitzung.jsonl"
@@ -104,7 +104,7 @@ class Modellwahl(Projekt):
             neu,
             {"prompt": "Bau die Kasse.", "description": "Kasse", "subagent_type": "general-purpose", "model": "sonnet"},
         )
-        self.assertEqual(self.eingabe_nach_hook()["model"], "sonnet")  # ohne Typ: general-purpose
+        self.assertEqual(self.eingabe_nach_hook()["model"], "sonnet")  # without a type: general-purpose
         self.assertEqual(self.eingabe_nach_hook(subagent_type="Explore", wunsch="haiku")["model"], "haiku")
 
     def test_ausdrueckliche_wahl_und_eigene_typen_bleiben(self):
@@ -133,7 +133,7 @@ class Modellwahl(Projekt):
             self.assertIsNone(rolle(name, f"claude-{sitzung}-5-5"), (name, sitzung))
         self.assertIsNone(rolle("schreiber", "claude-haiku-5-5"))
         self.assertIsNone(rolle("handwerker", "unbekannt"))
-        self.assertIsNone(rolle("handwerker", "claude-sonnet-5-5", model="opus"))  # ausdrücklich gewählt
+        self.assertIsNone(rolle("handwerker", "claude-sonnet-5-5", model="opus"))  # chosen explicitly
 
     def test_rollen_im_hook_und_in_den_agenten_dateien_stimmen_ueberein(self):
         sys.path.insert(0, str(HOOKS))
@@ -149,7 +149,7 @@ class Modellwahl(Projekt):
         self.assertEqual(dateien, {*ROLLEN, "gutachter"})
 
     def test_jede_rolle_hat_eine_feste_werkzeugliste(self):
-        # Ohne Liste lädt ein Agent jedes Schema und die Skill-Liste: 71.000 statt 20.000 Tokens beim Start
+        # Without a list, an agent loads every schema and the skill list: 71,000 instead of 20,000 tokens at start
         for datei in (HOOKS.parent / "agents").glob("*.md"):
             kopf = datei.read_text(encoding="utf-8").split("---")[1]
             zeile = next((z for z in kopf.splitlines() if z.startswith("tools: ")), "")
@@ -172,11 +172,11 @@ class Modellwahl(Projekt):
         def start(**mehr):
             return self.eingabe_nach_hook(handwerker="an", subagent_type="general-purpose", **mehr)
 
-        self.assertEqual(start(wunsch="sonnet")["model"], "sonnet")  # die Einstellung für den gewählten Typ gilt weiter
-        # als Rolle nie teurer als die Sitzung
+        self.assertEqual(start(wunsch="sonnet")["model"], "sonnet")  # the setting for the chosen type still applies
+        # as a role, never more expensive than the session
         self.assertEqual(start(wunsch="", sitzung="claude-sonnet-5-5")["model"], "sonnet")
-        self.assertNotIn("model", start(wunsch=""))  # auf Opus bleibt das Modell der Rolle
-        self.assertEqual(start(wunsch="", model="haiku")["model"], "haiku")  # ausdrücklich gewählt
+        self.assertNotIn("model", start(wunsch=""))  # on Opus, the role keeps its model
+        self.assertEqual(start(wunsch="", model="haiku")["model"], "haiku")  # chosen explicitly
 
 
 class Komprimierung(Projekt):

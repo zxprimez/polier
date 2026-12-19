@@ -1,9 +1,9 @@
-"""Polier-Schranke "Löschen": hält Befehle an, bei denen ungesicherte Arbeit verloren ginge.
+"""Polier gate "Löschen" (delete): stops commands that would lose unsaved work.
 
-Maßstab ist nicht, ob ein Befehl gefährlich aussieht, sondern ob sich sein Schaden rückgängig machen lässt:
-erlaubt  Ziel liegt im Temp-Ordner, ist von Git ignoriert, vollständig committet oder existiert nicht
-deny     Ziel enthält nicht committete Arbeit (Ausweg: erst committen oder stashen) oder ist eine Katastrophe
-ask      Ziel lässt sich nicht auflösen oder liegt außerhalb von Git: ein Mensch entscheidet
+What counts is not whether a command looks dangerous, but whether its damage can be undone:
+allowed  target is in the temp folder, ignored by Git, fully committed or does not exist
+deny     target contains uncommitted work (way out: commit or stash first) or is a catastrophe
+ask      target cannot be resolved or is outside Git: a human decides
 """
 
 import os
@@ -35,7 +35,7 @@ AUSWEG = _t(
     "Otherwise name individual files or ask the user.",
 )
 
-# Die Rückschau stellt das ab: dort fehlen Ziele nur, weil sie längst gelöscht sind.
+# The history replay turns this off: targets are missing there only because they were deleted long ago.
 FEHLENDES_IST_HARMLOS = True
 
 RM_KURZ = set("dfiIPrRvWx")
@@ -50,9 +50,9 @@ HEIKLE_WOERTER = re.compile(
     re.I,
 )
 PLATZHALTER = re.compile(r"[*?\[]")
-KLAMMERN = re.compile(r"^(.*?)\{([^{}]*,[^{}]*)\}(.*)$", re.S)  # a/{b,c} meint a/b und a/c
-ALLES = (".", ":/", "*")  # Pfadangaben, die bei git checkout und restore den ganzen Ordner meinen
-# Von Git ignoriert, aber nicht neu erzeugbar: lokale Daten und Geheimnisse
+KLAMMERN = re.compile(r"^(.*?)\{([^{}]*,[^{}]*)\}(.*)$", re.S)  # a/{b,c} means a/b and a/c
+ALLES = (".", ":/", "*")  # paths that mean the whole folder in git checkout and restore
+# Ignored by Git, but not reproducible: local data and secrets
 DATEN = re.compile(
     r"(^|/)(\.env[^/]*|[^/]*\.(db|sqlite3?|dump|bak|key|pem)|\.?data|uploads?|storage|backups?|volumes?|secrets?)(/|$)",
     re.I,
@@ -110,7 +110,7 @@ def _schluessel(pfad):
 
 
 def _temp_wurzeln():
-    """Temp-Ordner aus der Umgebung, kurz und lang geschrieben (Windows kürzt Benutzernamen zu MAXMUS~1)."""
+    """Temp folders from the environment, in long and short form (Windows shortens user names to MAXMUS~1)."""
     kandidaten = {"/tmp", "/var/tmp"} | {os.environ.get(n) for n in ("TMPDIR", "TEMP", "TMP")}
     kandidaten |= {os.path.realpath(k) for k in kandidaten if k and os.path.isdir(k)}
     return sorted(_schluessel(k) for k in kandidaten if k)
@@ -120,7 +120,7 @@ TEMP_WURZELN = _temp_wurzeln()
 
 
 def _unter(pfad, wurzel):
-    """True, wenn pfad gleich wurzel ist oder darin liegt."""
+    """True if pfad equals wurzel or lies inside it."""
     return pfad == wurzel or pfad.startswith(wurzel + "/")
 
 
@@ -134,8 +134,8 @@ def _bestehender_ordner(pfad):
 
 
 def _echte_schreibweise(pfad):
-    """pfad so geschrieben, wie er auf der Platte steht. Git vergleicht genau, Windows und macOS nicht:
-    Ohne das fände git status zu NOTIZEN nichts, und der Ordner notizen gälte als committet."""
+    """pfad spelled as it is on disk. Git compares exactly, Windows and macOS do not:
+    without this, git status would find nothing for NOTIZEN, and the folder notizen would count as committed."""
     kopf, name = os.path.split(pfad)
     if not name or kopf == pfad:
         return pfad
@@ -150,7 +150,7 @@ def _echte_schreibweise(pfad):
 
 
 def _entfalte(ziel):
-    """Löst Klammern der Shell auf: {notizen,build} -> notizen, build."""
+    """Expands shell braces: {notizen,build} -> notizen, build."""
     m = KLAMMERN.match(ziel)
     if not m:
         return [ziel]
@@ -173,21 +173,21 @@ def _katastrophe(pfad):
 
 
 def bewerte_ziel(ziel, teil):
-    """Gibt (urteil, grund) zurück, wenn das Löschen von ziel Arbeit kosten kann, sonst None."""
+    """Returns (urteil, grund) if deleting ziel can cost work, otherwise None."""
     heim = os.path.expanduser("~")
     text = norm(setze_ein(ziel, {"HOME": heim, "PWD": teil.cwd, **teil.variablen}))
     unklar = "ask", _t(f"das Ziel {ziel} lässt sich nicht auflösen", f"the target {ziel} cannot be resolved")
     if text.startswith("$(mktemp"):
-        return None  # frisch angelegter Temp-Ordner
+        return None  # freshly created temp folder
     if re.search(r"[$`%]", text) or "$" in teil.cwd:
         return unklar
     if "POLIERSCHLEIFE" in ziel:
-        ziel = text  # ausgeschriebene Schleife: den Wert nennen, nicht den Hilfsnamen
+        ziel = text  # unrolled loop: name the value, not the helper name
     if os.name == "nt" and re.match(r"^/(tmp|var/tmp)(/|$)", text):
-        return None  # Git Bash bildet /tmp auf den Temp-Ordner ab
+        return None  # Git Bash maps /tmp to the temp folder
     stuecke = (text.rstrip("/") or "/").split("/")
     while stuecke and PLATZHALTER.search(stuecke[-1]):
-        stuecke.pop()  # dist/* meint den Inhalt von dist, * den Inhalt des Arbeitsordners
+        stuecke.pop()  # dist/* means the contents of dist, * the contents of the working directory
     if any(PLATZHALTER.search(s) for s in stuecke):
         return unklar
     kern = "/".join(stuecke) or ("/" if text.startswith("/") else ".")
@@ -200,7 +200,7 @@ def bewerte_ziel(ziel, teil):
         return None
     vorhanden = os.path.lexists(pfad)
     if not vorhanden and re.search(r"[(){}]", kern):
-        return unklar  # kein Pfad, sondern ein Ausdruck: {} von xargs, (Resolve-Path x), ('a'+'b')
+        return unklar  # not a path but an expression: {} from xargs, (Resolve-Path x), ('a'+'b')
     if not vorhanden and FEHLENDES_IST_HARMLOS:
         return None
     if vorhanden:
@@ -228,7 +228,7 @@ def bewerte_ziel(ziel, teil):
                 f"{ziel} ist von Git ignoriert, sieht aber nach lokalen Daten oder Geheimnissen aus",
                 f"{ziel} is ignored by Git but looks like local data or secrets",
             )
-        return None  # Build-Ergebnisse und Abhängigkeiten lassen sich neu erzeugen
+        return None  # build output and dependencies can be regenerated
     if not vorhanden:
         return "ask", _t(
             f"{ziel} existiert nicht mehr und lässt sich nicht einschätzen",
@@ -236,7 +236,7 @@ def bewerte_ziel(ziel, teil):
         )
     code, aenderungen = git(ordner, "status", "--porcelain", "--", pfad)
     if code == 0 and not aenderungen.strip():
-        return None  # alles darin ist committet und per git wiederherstellbar
+        return None  # everything in it is committed and can be restored with git
     return "deny", _t(
         f"{ziel} enthält Änderungen oder neue Dateien, die noch nicht committet sind",
         f"{ziel} contains changes or new files that are not committed yet",
@@ -263,7 +263,7 @@ def _rekursiv(args):
 
 
 def _ziele(args):
-    """Die Pfade, die rm, Remove-Item, rmdir oder rimraf löschen sollen."""
+    """The paths that rm, Remove-Item, rmdir or rimraf would delete."""
     ziele, nur_pfade, i = [], False, 0
     while i < len(args):
         a, klein = args[i], args[i].lower()
@@ -289,7 +289,7 @@ def _loeschen(teil, args, name):
             f"{name} löscht rekursiv, das Ziel kommt aus einer Pipeline und lässt sich nicht prüfen",
             f"{name} deletes recursively, the target comes from a pipeline and cannot be checked",
         )
-    befund = _schwerstes(bewerte_ziel(z, teil) for z in dict.fromkeys(ziele))  # jedes Ziel nur einmal
+    befund = _schwerstes(bewerte_ziel(z, teil) for z in dict.fromkeys(ziele))  # each target only once
     return (
         (befund[0], _t(f"{name} löscht ganze Ordner: {befund[1]}", f"{name} deletes whole folders: {befund[1]}"))
         if befund
@@ -315,19 +315,19 @@ def _find(teil, args):
     namen = [args[i + 1] for i, a in enumerate(args[:-1]) if a in ("-name", "-iname")]
     ordner = _bestehender_ordner(teil.cwd)
 
-    def ignoriert(name):  # mit und ohne Schrägstrich: __pycache__/ in .gitignore meint nur Ordner
+    def ignoriert(name):  # with and without a slash: __pycache__/ in .gitignore means folders only
         name = name.replace("*", "x")
         return any(git(ordner, "check-ignore", "-q", "--", n)[0] == 0 for n in (name, name + "/"))
 
     if namen and ordner and all(ignoriert(n) for n in namen):
-        return None  # sucht nur nach Dateien, die Git ohnehin ignoriert, z. B. *.pyc
+        return None  # only looks for files that Git ignores anyway, e.g. *.pyc
     return ("deny" if befund[0] == "deny" and not namen else "ask"), _t(
         f"find löscht Dateien in Massen: {befund[1]}", f"find deletes files in bulk: {befund[1]}"
     )
 
 
 def _zweig_enthalten(cwd, zweig):
-    """True, wenn ein Hauptzweig schon alles enthält, auch nach Rebase- oder Squash-Merge."""
+    """True if a main branch already contains everything, even after a rebase or squash merge."""
     for ziel in HAUPTZWEIGE:
         code, baum = git(cwd, "merge-tree", "--write-tree", ziel, zweig)
         if code == 0 and baum.split() and baum.split()[0] == git(cwd, "rev-parse", f"{ziel}^{{tree}}")[1].strip():
@@ -336,19 +336,19 @@ def _zweig_enthalten(cwd, zweig):
 
 
 def _breite_pfade(rest, cwd):
-    """Pfadangaben, die mehr als eine einzelne Datei meinen: ., :/ oder ein Ordner. Einzelne Dateien zu
-    benennen ist der Ausweg, den die Schranke selbst nennt, und bleibt deshalb frei."""
+    """Paths that mean more than a single file: ., :/ or a folder. Naming single files is the way out
+    that the gate itself suggests, so it stays allowed."""
     pfade = rest[rest.index("--") + 1 :] if "--" in rest else [a for a in rest if not a.startswith("-")]
     return [p for p in pfade if p in ALLES or os.path.isdir(os.path.join(cwd, p))]
 
 
 def _git_art(sub, rest, kurz, cwd):
-    """Welche verlustträchtige Form eines git-Befehls vorliegt, sonst None."""
+    """Which lossy form of a git command this is, otherwise None."""
     erzwungen = "f" in kurz or "--force" in rest
     if sub == "reset" and "--hard" in rest:
         return "reset"
     if sub in ("checkout", "switch") and "--" not in rest and (erzwungen or "--discard-changes" in rest):
-        return "reset"  # wirft wie reset --hard alle Änderungen weg
+        return "reset"  # discards all changes, like reset --hard
     nur_index = "--staged" in rest and "--worktree" not in rest
     if sub in ("checkout", "restore") and not nur_index and _breite_pfade(rest, cwd):
         return "verwerfen"
@@ -379,7 +379,7 @@ def _git_befehl(teil):
         return None
     if not os.path.isdir(cwd):
         if FEHLENDES_IST_HARMLOS:
-            return None  # im fehlenden Ordner scheitert git von selbst
+            return None  # in a missing folder git fails by itself
         return "ask", _t(
             f"git {sub}: der Ordner existiert nicht mehr und lässt sich nicht einschätzen",
             f"git {sub}: the folder no longer exists and cannot be assessed",
@@ -432,7 +432,7 @@ def _git_befehl(teil):
         for zweig in [a for a in rest if not a.startswith("-")]:
             if git(cwd, "rev-parse", "--verify", "-q", f"refs/heads/{zweig}")[0] != 0:
                 if FEHLENDES_IST_HARMLOS:
-                    continue  # den Zweig gibt es nicht, git meldet das selbst
+                    continue  # the branch does not exist, git reports that itself
                 return "ask", _t(
                     f"git branch -D {zweig}: der Zweig existiert nicht mehr und lässt sich nicht einschätzen",
                     f"git branch -D {zweig}: the branch no longer exists and cannot be assessed",
@@ -455,7 +455,7 @@ def pruefe_teil(teil):
     w = teil.woerter
     if w is None:
         if not teil.herkunft and not HEIKLE_WOERTER.search(teil.roh):
-            return None  # unlesbar, aber kein Programm darin, das löschen oder anderen Code starten könnte
+            return None  # unreadable, but no program in it that could delete or start other code
         return "ask", _t(
             "Befehl ist nicht eindeutig lesbar (" + (teil.herkunft or "offene Anführungszeichen") + ")",
             "command is not clearly readable (" + (teil.herkunft or "unclosed quotes") + ")",
@@ -468,7 +468,7 @@ def pruefe_teil(teil):
     ohne = ohne_runner(w)
     if ohne and basis(ohne[0]) == "rimraf":
         return _loeschen(teil, ohne[1:], "rimraf")
-    # bash -n prüft nur die Syntax und führt nichts aus
+    # bash -n only checks the syntax and runs nothing
     if p in SHELLS and not teil.heredoc and all(re.fullmatch(r"-[a-mo-z]*", a) for a in args):
         return "ask", _t(
             f"{w[0]} führt Befehle aus, die erst über eine Pipeline ankommen und sich vorher nicht prüfen lassen",
@@ -486,10 +486,10 @@ def pruefe_teil(teil):
 
 
 def pruefe_code(code):
-    """Löschen aus eingebettetem Code: das Ziel ist nicht prüfbar, deshalb entscheidet ein Mensch.
+    """Deletion in embedded code: the target cannot be checked, so a human decides.
 
-    Skripte, die Dateien bearbeiten, tragen Löschbefehle oft nur als Text in sich. Deshalb zählen Aufrufe nur
-    außerhalb von Zeichenketten, und Shell-Befehle in Zeichenketten nur, wenn der Code überhaupt Befehle startet.
+    Scripts that edit files often contain delete commands only as text. So calls count only outside strings,
+    and shell commands inside strings count only if the code starts commands at all.
     """
     kern = ohne_zeichenketten(code.text)
     for regel, grund in CODE.get(code.sprache) or [m for liste in CODE.values() for m in liste]:
@@ -513,7 +513,7 @@ def _entschluesselt(t, roh):
 
 
 def pruefe_alle(teile, kontext):
-    """Verschleierte Befehle werden erst beim Ausführen entschlüsselt und lassen sich nicht prüfen."""
+    """Obfuscated commands are only decoded when they run and cannot be checked."""
     roh = " ".join(t.roh.lower() for t in teile)
     entschluesselt = "frombase64string" in roh or any(_entschluesselt(t, roh) for t in teile)
     if entschluesselt and any(t.prog in AUSFUEHREND for t in teile):

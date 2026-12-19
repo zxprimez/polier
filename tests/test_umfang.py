@@ -1,4 +1,4 @@
-"""Prüft den Umfangs-Wächter: Edit und Write außerhalb der Muster aus .polier/umfang.txt fragen nach."""
+"""Tests the scope guard: Edit and Write outside the patterns in .polier/umfang.txt ask first."""
 
 import json
 import unittest
@@ -52,7 +52,7 @@ class Umfang(Projekt):
 
     def test_committeter_umfang_laesst_sich_nicht_still_erweitern(self):
         self.schreibe(".polier/umfang.txt", "src/**\n")
-        self.assertEqual(self.urteil(".polier/umfang.txt")[0], "allow")  # noch Entwurf
+        self.assertEqual(self.urteil(".polier/umfang.txt")[0], "allow")  # still a draft
         self.commit()
         urteil, grund = self.urteil(".polier/umfang.txt")
         self.assertEqual(urteil, "ask")

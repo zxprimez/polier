@@ -1,4 +1,4 @@
-"""Liest Notizen aus einer JSON-Datei: eine Liste von {"titel", "text", "tags"}."""
+"""Reads notes from a JSON file: a list of {"titel", "text", "tags"}."""
 
 import json
 

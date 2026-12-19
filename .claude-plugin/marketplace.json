@@ -1,6 +1,6 @@
 {
   "name": "polier",
-  "description": "Polier: plan, command guard and acceptance check for Claude Code / Polier: Bauplan, Bauaufsicht und Abnahme für Claude Code.",
+  "description": "Polier: plan, command guard and acceptance check for Claude Code.",
   "owner": {
     "name": "zxprimez"
   },
@@ -8,8 +8,8 @@
     {
       "name": "polier",
       "source": "./",
-      "description": "Foreman for Claude Code: writes a plan with you, stops commands that would destroy unsaved work, and only lets Claude report done once your criteria pass / Der Vorarbeiter für Claude Code: schreibt mit dir einen Bauplan, stoppt Befehle, die ungesicherte Arbeit zerstören würden, und lässt Claude erst fertig melden, wenn deine Kriterien grün sind.",
-      "version": "1.13.0",
+      "description": "Plans with you, stops commands that would destroy uncommitted work, and keeps Claude working until your own acceptance checks pass.",
+      "version": "1.14.0",
       "license": "Apache-2.0"
     }
   ]

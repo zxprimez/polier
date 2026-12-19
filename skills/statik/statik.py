@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Polier-Statik: mechanische Prüfung von .polier/grundriss.md und .polier/abnahme.yaml.
+"""Polier structural check: mechanical check of .polier/grundriss.md and .polier/abnahme.yaml.
 
-Findet, was sich ohne Verständnis prüfen lässt: fehlende Abschnitte, stehengebliebene Platzhalter,
-Rollen ohne Rechte, Abläufe ohne Schritte, unlesbare oder immer grüne Kriterien und Befehle, die es nicht gibt.
-Was Verständnis braucht (Widersprüche, Regeln ohne passenden Test), prüft der Skill selbst.
-Ein Grundriss mit Abschnitt "Ist" ist eine Änderung an bestehendem Code: Er braucht andere Abschnitte,
-und die Dateien, die er unter "Ist" nennt, müssen im Projekt existieren.
-Aufruf: python statik.py [Projektordner]. Exit-Code 1, wenn es Befunde gibt.
+Finds what can be checked without understanding: missing sections, leftover placeholders, roles without
+permissions, flows without steps, unreadable or always green criteria and commands that do not exist.
+What needs understanding (contradictions, rules without a matching test) is checked by the skill itself.
+A plan with a section "Ist" or "Current" is a change to existing code: it needs different sections,
+and the files it names there must exist in the project.
+Usage: python statik.py [project folder]. Exit code 1 if there are findings.
 """
 
 import re
@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "hooks"))
 from abnahme_stop import Unlesbar, lies_kriterien  # noqa: E402
 from sprache import t  # noqa: E402
 
-# je Abschnitt der deutsche und der englische Name
+# the German and the English name of each section
 PFLICHT = (("Ziel", "Goal"), ("Rollen", "Roles"), ("Abläufe", "Flows"), ("Regeln", "Rules"), ("Abnahme", "Acceptance"))
 PFLICHT_AENDERUNG = (
     ("Ziel", "Goal"),
@@ -37,13 +37,13 @@ SHELL_EINGEBAUT = {"cd", "set", "export", "call", "if", "for"}
 
 
 def _abschnitte(text):
-    """{Überschrift: Inhalt} aller ##-Abschnitte."""
+    """{heading: content} of all ## sections."""
     teile = re.split(r"^## +(.+?)\s*$", text, flags=re.M)
     return {teile[i].strip(): teile[i + 1] for i in range(1, len(teile) - 1, 2)}
 
 
 def _hole(abschnitte, namen):
-    """Inhalt des Abschnitts unter einem seiner Namen, sonst None."""
+    """Content of the section under one of its names, otherwise None."""
     return next((abschnitte[n] for n in namen if n in abschnitte), None)
 
 
@@ -53,7 +53,7 @@ def _tabellenzeilen(inhalt):
 
 
 def _genannte_pfade(inhalt):
-    """Alle Angaben in Backticks, die wie ein Pfad aussehen, ohne angehängte Zeilennummer."""
+    """Everything in backticks that looks like a path, without an appended line number."""
     pfade = []
     for angabe in re.findall(r"`([^`\n]+)`", inhalt):
         pfad = ZEILENNUMMER.sub("", angabe.strip())
@@ -176,7 +176,7 @@ def pruefe_abnahme(text, projekt):
 
 
 def main():
-    sys.stdout.reconfigure(encoding="utf-8")  # Windows-Konsolen nutzen sonst cp1252 und verstümmeln Umlaute
+    sys.stdout.reconfigure(encoding="utf-8")  # Windows consoles otherwise use cp1252 and garble umlauts
     projekt = Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
     befunde = []
     for name, pruefung in (("grundriss.md", pruefe_grundriss), ("abnahme.yaml", pruefe_abnahme)):

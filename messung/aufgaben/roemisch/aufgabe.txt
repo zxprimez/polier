@@ -1,1 +1,1 @@
-Implementiere in roemisch.py die Umrechnung zwischen ganzen Zahlen und römischen Zahlen in beide Richtungen.
+Implement the conversion between integers and Roman numerals in both directions in roemisch.py.

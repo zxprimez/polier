@@ -1,4 +1,4 @@
-"""Prüft das Skizzen-Skript: gültiges, in sich verlinktes HTML aus der JSON-Beschreibung."""
+"""Tests the sketch script: valid, internally linked HTML from the JSON description."""
 
 import json
 import os
@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import testumgebung  # noqa: E402, F401  die Tests laufen ohne fremde Einstellungen und auf Deutsch
+import testumgebung  # noqa: E402, F401  the tests run without outside settings and in German
 
 SKRIPT = Path(__file__).resolve().parent.parent / "skills" / "skizze" / "skizze.py"
 sys.path.insert(0, str(SKRIPT.parent))
@@ -55,8 +55,8 @@ class Bauen(unittest.TestCase):
         self.assertEqual(kennungen, {"a1-s1", "a1-s1-f1", "a1-s2", "a2-s1"})
         self.assertTrue(set(re.findall(r'data-ziel="([^"]+)"', seite)) <= kennungen)
         self.assertIn('class="weiter" data-ziel="a1-s2">Ausleihe speichern<', seite)
-        self.assertIn('data-ziel="a1-s1">Erneut versuchen<', seite)  # der Fehlerfall führt zurück zu seinem Schritt
-        self.assertIn('data-ziel="a1-s1">Zurück zum Anfang<', seite)  # der letzte Schritt führt zum Anfang
+        self.assertIn('data-ziel="a1-s1">Erneut versuchen<', seite)  # the error case leads back to its step
+        self.assertIn('data-ziel="a1-s1">Zurück zum Anfang<', seite)  # the last step leads to the start
 
     def test_texte_werden_maskiert_und_die_seite_bleibt_eigenstaendig(self):
         seite, _, _ = skizze.baue(BEISPIEL)

@@ -1,8 +1,8 @@
-"""Zerlegt Shell- und PowerShell-Befehle in Teile, die die Schranken prüfen können.
+"""Splits shell and PowerShell commands into parts that the gates can check.
 
-Liefert jeden einfachen Befehl einzeln, auch aus $(...), bash -c, pwsh -Command, eval,
-Skriptdateien und Heredocs, dazu eingebetteten Code (python -c, node -e, Code-Dateien).
-Nur Python-Standardbibliothek.
+Yields every simple command separately, also from $(...), bash -c, pwsh -Command, eval,
+script files and heredocs, plus embedded code (python -c, node -e, code files).
+Python standard library only.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ CODE_ENDUNGEN = (".py", ".js", ".mjs", ".cjs", ".ts", ".pl", ".rb", ".php")
 SKRIPT_ENDUNGEN = (".sh", ".bash", ".zsh", ".ps1")
 VERZEICHNISWECHSEL = {"cd", "pushd", "chdir", "set-location", "sl"}
 
-# Vorsilben, die nur einen anderen Befehl starten, mit den Optionen, die einen Wert schlucken
+# Prefixes that only start another command, with the options that take a value
 PRAEFIXE = {
     "sudo": {"-u", "-g", "-U", "-C", "-h", "-p", "-r", "-t"},
     "doas": {"-u", "-C"},
@@ -42,7 +42,7 @@ PRAEFIXE = {
     "caffeinate": set(),
     "wsl": {"-d", "--distribution", "-u", "--user", "--cd"},
 }
-# Wörter und Klammern, hinter denen in der Shell erst der eigentliche Befehl steht: if x; then rm …; fi
+# Words and brackets in the shell that are followed by the actual command: if x; then rm …; fi
 VORWOERTER = {"if", "then", "else", "elif", "do", "while", "until", "!", "{", "("}
 
 HERE_STRING = re.compile(r"@(['\"])[ \t]*\r?\n(.*?)\r?\n[ \t]*\1@", re.S)  # PowerShell: @' ... '@
@@ -51,12 +51,12 @@ SPRACHEN = {"python": "python", "python3": "python", "py": "python", "node": "js
 SPRACHEN.update({"perl": "perl", "ruby": "ruby", "php": "php", ".py": "python", ".js": "js", ".mjs": "js"})
 SPRACHEN.update({".cjs": "js", ".ts": "js", ".pl": "perl", ".rb": "ruby", ".php": "php"})
 HEREDOC = re.compile(r"<<(-?)\s*(['\"]?)([A-Za-z_][\w.-]*)\2")
-# der Text eines Heredocs samt Schlusszeile: Was dort wie D=1 aussieht, ist keine Zuweisung dieser Zeile
+# the text of a heredoc including its closing line: what looks like D=1 in there is not an assignment of this line
 HEREDOC_TEXT = re.compile(r"(<<-?\s*(['\"]?)([A-Za-z_][\w.-]*)\2[^\n]*\n).*?\n[ \t]*\3[ \t]*(?=\n|$)", re.S)
 
 
 class Teil:
-    """Ein einfacher Befehl. woerter ist None, wenn er sich nicht eindeutig lesen lässt."""
+    """A simple command. woerter is None if it cannot be read unambiguously."""
 
     __slots__ = ("roh", "woerter", "prog", "cwd", "heredoc", "herkunft", "variablen")
 
@@ -67,7 +67,7 @@ class Teil:
 
 
 class Code:
-    """Eingebetteter Programmcode, z. B. aus python -c oder einer .py-Datei."""
+    """Embedded program code, e.g. from python -c or a .py file."""
 
     __slots__ = ("text", "herkunft", "sprache")
 
@@ -76,8 +76,8 @@ class Code:
 
 
 def git(ordner, *args, timeout=5):
-    """Führt git aus und gibt (Exit-Code, Ausgabe) zurück; 99, wenn git nicht läuft."""
-    import subprocess  # erst hier: der Import kostet sonst bei jedem Hook-Start Zeit
+    """Runs git and returns (exit code, output); 99 if git does not run."""
+    import subprocess  # only here: otherwise the import costs time at every hook start
 
     try:
         r = subprocess.run(["git", *args], cwd=ordner, capture_output=True, timeout=timeout)
@@ -87,11 +87,11 @@ def git(ordner, *args, timeout=5):
 
 
 def norm(pfad):
-    """Git-Bash-Pfade (/c/x) und Langpfade mit Präfix in eine Form wandeln, die os.path versteht."""
+    """Turns Git Bash paths (/c/x) and prefixed long paths into a form that os.path understands."""
     pfad = pfad.strip()
     if os.name == "nt":
         pfad = pfad.replace("\\", "/")
-        pfad = re.sub(r"^//?\?/", "", pfad)  # \\?\C:\x; in cmd //c '…' bleibt nach dem Entquoten nur \?\ übrig
+        pfad = re.sub(r"^//?\?/", "", pfad)  # \\?\C:\x; in cmd //c '…' only \?\ is left after unquoting
         m = re.match(r"^/([a-zA-Z])(/.*)?$", pfad)
         if m:
             pfad = f"{m.group(1)}:{m.group(2) or '/'}"
@@ -99,13 +99,13 @@ def norm(pfad):
 
 
 _WERT = r"'[^'\n]*'|\"[^\"$`\\\n]*\""
-# shortcut: Rumpf ohne innere Schleife, Heredoc und (bei foreach) ohne Klammern; alles andere bleibt stehen und fragt
+# shortcut: body without inner loop, heredoc and (for foreach) brackets; anything else stays as it is and asks
 FOR = re.compile(
     rf"\bfor\s+(\w+)\s+in((?:[ \t]+(?:{_WERT}|[^\s'\"$`*?\[\]{{}}()\\;|&<>]+))+)[ \t]*[;\n]\s*do\s"
     r"((?:(?!\b(?:for|while|until)\s|<<).)*?)[;\n]\s*done\b",
     re.S,
 )
-_WERT_PS = r"'[^'\n]*'|\"[^\"$`\n]*\""  # PowerShell kennt keinen Rückstrich als Fluchtzeichen
+_WERT_PS = r"'[^'\n]*'|\"[^\"$`\n]*\""  # PowerShell does not use the backslash as an escape character
 FOREACH = re.compile(
     rf"\bforeach\s*\(\s*\$(\w+)\s+in\s+@?\(?((?:\s*(?:{_WERT_PS})\s*,?)+)\)?\s*\)\s*\{{([^{{}}]*)\}}", re.I
 )
@@ -113,9 +113,9 @@ MAX_DURCHLAEUFE = 20
 
 
 def entrolle(befehl, variablen):
-    """Schleifen über eine feste Liste ausschreiben: je Wert einmal der Rumpf, die Laufvariable als eigene Variable.
+    """Writes out loops over a fixed list: the body once per value, the loop variable as a variable of its own.
 
-    for p in 'a' 'b'; do rm -rf "$p"; done wird so prüfbar wie zwei einzelne Befehle.
+    This makes for p in 'a' 'b'; do rm -rf "$p"; done as checkable as two separate commands.
     """
 
     def ersatz(m):
@@ -124,7 +124,7 @@ def entrolle(befehl, variablen):
         if len(werte) > MAX_DURCHLAEUFE or len(werte) * len(rumpf) > MAX_DATEI:
             return m.group(0)
         if m.re is FOREACH and re.search(rf"\${name}[.\[]", rumpf):
-            return m.group(0)  # $p.Name ist eine Eigenschaft, kein Text
+            return m.group(0)  # $p.Name is a property, not text
         runden = []
         for wert in werte:
             neu = f"POLIERSCHLEIFE{len(variablen)}"
@@ -132,7 +132,7 @@ def entrolle(befehl, variablen):
             runden.append(re.sub(rf"(\$\{{?){name}\b", lambda t, neu=neu: t.group(1) + neu, rumpf))
         return "; ".join(runden)
 
-    for _ in range(MAX_TIEFE):  # innere Schleifen zuerst
+    for _ in range(MAX_TIEFE):  # inner loops first
         neu = FOREACH.sub(ersatz, FOR.sub(ersatz, befehl))
         if neu == befehl:
             break
@@ -141,17 +141,17 @@ def entrolle(befehl, variablen):
 
 
 def sammle_variablen(befehl):
-    """Zuweisungen wie S="/tmp/x" oder $t = "C:/x" aus der Befehlszeile, damit rm -rf "$S" prüfbar wird."""
+    """Assignments like S="/tmp/x" or $t = "C:/x" from the command line, so that rm -rf "$S" can be checked."""
     gefunden = {}
     for m in VARIABLE.finditer(HEREDOC_TEXT.sub(r"\1", befehl)):
         name, wert = m.group(1), m.group(2).strip("\"'")
-        # zweimal verschieden belegt: Welcher Wert an welcher Stelle gilt, ist hier nicht zu sehen
+        # assigned twice with different values: which one applies where cannot be seen here
         gefunden[name] = wert if gefunden.get(name, wert) == wert else None
     return {name: wert for name, wert in gefunden.items() if wert is not None}
 
 
 def setze_ein(text, variablen):
-    """Ersetzt $NAME, ${NAME} und $env:NAME, soweit bekannt. Unbekanntes bleibt stehen."""
+    """Replaces $NAME, ${NAME} and $env:NAME where known. Unknown ones stay as they are."""
 
     def ersatz(m):
         name = m.group(1) or m.group(2) or m.group(3)
@@ -166,7 +166,7 @@ def setze_ein(text, variablen):
 
 
 def versioniert_und_unveraendert(pfad):
-    """True, wenn die Datei in Git liegt und seit dem letzten Commit nicht angefasst wurde."""
+    """True if the file is in Git and has not been touched since the last commit."""
     ordner, name = os.path.dirname(pfad) or ".", os.path.basename(pfad)
     return all(
         git(ordner, *befehl)[0] == 0
@@ -180,17 +180,17 @@ ZEICHENKETTE = re.compile(
 
 
 def ohne_zeichenketten(code):
-    """Code ohne den Inhalt seiner Zeichenketten: was bleibt, wird ausgeführt und nicht nur als Text bewegt."""
+    """Code without the contents of its strings: what remains is executed and not just moved around as text."""
     return ZEICHENKETTE.sub("''", code)
 
 
 def umleitung(wort):
-    """<<EOF, >datei, 2>&1, *>datei (PowerShell) und Co. sind keine Argumente."""
+    """<<EOF, >file, 2>&1, *>file (PowerShell) and the like are not arguments."""
     return bool(re.match(r"^[\d*]*[<>]", wort))
 
 
 def ohne_umleitungen(args):
-    """Entfernt Umleitungen wie 2>/dev/null und > datei samt ihrem Ziel."""
+    """Removes redirections like 2>/dev/null and > file together with their target."""
     rest, ueberspringen = [], False
     for a in args:
         if ueberspringen:
@@ -203,7 +203,7 @@ def ohne_umleitungen(args):
 
 
 def trockenlauf(args):
-    """True bei --dry-run. --dry-run=false oder --dry-run=none (kubectl) ist kein Probelauf."""
+    """True for --dry-run. --dry-run=false or --dry-run=none (kubectl) is not a dry run."""
     for a in args:
         name, _, wert = a.lower().partition("=")
         if name in ("--dry-run", "--dryrun") and wert not in ("false", "0", "no", "off", "none"):
@@ -212,13 +212,13 @@ def trockenlauf(args):
 
 
 def basis(wort):
-    """Programmname ohne Pfad und .exe, klein geschrieben."""
+    """Program name without path and .exe, in lower case."""
     name = wort.replace("\\", "/").rsplit("/", 1)[-1].lower()
     return name[:-4] if name.endswith(".exe") else name
 
 
 def woerter(roh):
-    """Zerlegt einen einfachen Befehl in Wörter und entfernt Vorsilben wie sudo oder env."""
+    """Splits a simple command into words and removes prefixes like sudo or env."""
     try:
         w = shlex.split(roh, posix=True)
     except ValueError:
@@ -238,7 +238,7 @@ def woerter(roh):
             break
     w = w[i:]
     if w and len(w[0]) > 1 and w[0][0] in "({" and w[0][1] not in "})":
-        # (rm -rf x) und {Remove-Item x}: die Klammer gehört weder zum Programm noch zum Ziel
+        # (rm -rf x) and {Remove-Item x}: the bracket belongs neither to the program nor to the target
         auf, zu = w[0][0], ")" if w[0][0] == "(" else "}"
         w[0] = w[0][1:]
         if w[-1].endswith(zu) and w[-1].count(zu) > w[-1].count(auf):
@@ -249,7 +249,7 @@ def woerter(roh):
 
 
 def ohne_runner(w):
-    """Entfernt Paket-Starter wie npx, pnpm dlx, bundle exec oder uv run."""
+    """Removes package runners like npx, pnpm dlx, bundle exec or uv run."""
     while w:
         p = basis(w[0])
         if p in ("npx", "pnpx", "bunx"):
@@ -270,7 +270,7 @@ def ohne_runner(w):
 
 
 def git_unterbefehl(w, cwd):
-    """Gibt (Unterbefehl, restliche Wörter, Arbeitsordner) eines git-Aufrufs zurück; beachtet -C."""
+    """Returns (subcommand, remaining words, working directory) of a git call; respects -C."""
     i = 1
     while i < len(w) and w[i].startswith("-"):
         if w[i] == "-C" and i + 1 < len(w):
@@ -284,12 +284,12 @@ def git_unterbefehl(w, cwd):
 
 
 def kurzflags(args):
-    """Buchstaben aller kurzen Optionen, z. B. -rf -v -> 'rfv'."""
+    """Letters of all short options, e.g. -rf -v -> 'rfv'."""
     return "".join(a[1:] for a in args if a.startswith("-") and not a.startswith("--"))
 
 
 def _klammer_ende(text, i):
-    """i steht hinter '$('. Gibt den Index hinter der passenden ')' zurück."""
+    """i is just after '$('. Returns the index after the matching ')'."""
     tiefe, quote = 1, None
     while i < len(text):
         c = text[i]
@@ -301,7 +301,7 @@ def _klammer_ende(text, i):
         elif c in "'\"":
             quote = c
         elif c == "<" and not text.startswith("<<<", i) and (m := HEREDOC.match(text, i)):
-            # Heredoc in $(...): der Text darin ist kein Shell-Code, Apostrophe und Klammern zählen nicht
+            # heredoc in $(...): the text in it is not shell code, apostrophes and brackets do not count
             ende = re.compile(r"^[ \t]*" + re.escape(m.group(3)) + r"[ \t]*$", re.M).search(text, m.end())
             i = ende.end() if ende else len(text)
             continue
@@ -329,9 +329,9 @@ def _lies_heredoc(text, i, marke):
 
 
 def zerlege_zeile(text):
-    """Teilt an ; & && || | und Zeilenumbrüchen, aber nicht in Anführungszeichen oder Heredocs.
+    """Splits at ; & && || | and line breaks, but not inside quotes or heredocs.
 
-    Gibt (teile, innen) zurück: teile = [[roh, heredoc], ...], innen = Inhalte von $(...) und `...`.
+    Returns (teile, innen): teile = [[raw, heredoc], ...], innen = contents of $(...) and `...`.
     """
     teile, innen, cur, marken = [], [], [], []
     quote, i, n = None, 0, len(text)
@@ -386,7 +386,7 @@ def zerlege_zeile(text):
             ende = text.find("\n", i)
             i = n if ende < 0 else ende
         elif c == "&" and ((cur and cur[-1] in ("<", ">")) or text.startswith("&>", i)):
-            cur.append(c)  # Umleitung wie 2>&1 oder &>
+            cur.append(c)  # redirection like 2>&1 or &>
             i += 1
         elif c in ";|&":
             schliesse()
@@ -394,7 +394,7 @@ def zerlege_zeile(text):
             while i < n and text[i] in ";|&":
                 i += 1
         elif c == "{" and (i + 1 >= n or text[i + 1].isspace()) and not (cur and cur[-1].endswith("$")):
-            schliesse()  # Block wie { rm -rf x; } oder ForEach-Object { … }: sein Inhalt sind eigene Befehle
+            schliesse()  # block like { rm -rf x; } or ForEach-Object { … }: its content is commands of its own
             i += 1
         elif c == "}" and (not cur or cur[-1][-1:].isspace()):
             schliesse()
@@ -407,7 +407,7 @@ def zerlege_zeile(text):
 
 
 def zerlege(befehl, kontext, tiefe=0, herkunft=""):
-    """Liefert alle Teile (Teil) und eingebetteten Code (Code) eines Befehls, rekursiv."""
+    """Yields all parts (Teil) and embedded code (Code) of a command, recursively."""
     if tiefe > MAX_TIEFE:
         yield Teil(befehl, None, "", kontext["cwd"], herkunft=_t("zu tief verschachtelt", "nested too deeply"))
         return
@@ -427,7 +427,7 @@ def zerlege(befehl, kontext, tiefe=0, herkunft=""):
         marken = re.findall(r"POLIERHS(\d+)Z", roh)
         text = "\n".join(koerper[int(n)] for n in marken)
         if marken and re.fullmatch(r"POLIERHS\d+Z", roh):
-            offen = text  # allein stehender Here-String: geht per Pipe an den nächsten Befehl
+            offen = text  # a here-string on its own: goes to the next command through the pipe
             continue
         heredoc = "\n".join(t for t in (heredoc, text, offen) if t)
         offen = ""
@@ -435,28 +435,28 @@ def zerlege(befehl, kontext, tiefe=0, herkunft=""):
         if w and re.fullmatch(r"[$][{]?[A-Za-z_][A-Za-z0-9_]*[}]?", w[0]) and setze_ein(w[0], variablen) != w[0]:
             w = (woerter(setze_ein(w[0], variablen)) or []) + w[1:]  # C="rm -rf x"; $C
         if w and not heredoc and vorher in ("echo", "printf") and _liest_eingabe(w):
-            heredoc = eingabe  # echo "rm -rf x" | bash: der Text ist das Programm
+            heredoc = eingabe  # echo "rm -rf x" | bash: the text is the program
         teil = Teil(roh, w, basis(w[0]) if w else "", kontext["cwd"], heredoc, herkunft, variablen)
         vorher, eingabe = teil.prog, " ".join(a for a in (w or [])[1:] if not a.startswith("-"))
         yield teil
         if w:
             _merke_geschriebenes(teil, kontext)
             if teil.prog in VERZEICHNISWECHSEL and len(w) > 1:
-                kontext["cwd"] = _pfad(kontext, w[-1])  # unbekannte Variablen bleiben als $ im Pfad sichtbar
+                kontext["cwd"] = _pfad(kontext, w[-1])  # unknown variables stay visible as $ in the path
             elif teil.prog in ("cd", "set-location", "sl"):
-                kontext["cwd"] = os.path.expanduser("~")  # cd ohne Ziel führt nach Hause
+                kontext["cwd"] = os.path.expanduser("~")  # cd without a target goes home
             yield from _innere(teil, kontext, tiefe)
     for stueck in innen:
         yield from zerlege(stueck, kontext, tiefe + 1, herkunft)
 
 
 def _liest_eingabe(w):
-    """True für eine Shell oder einen Interpreter ohne Skript und ohne Code: Das Programm kommt per Pipe."""
+    """True for a shell or an interpreter without a script and without code: the program comes through the pipe."""
     return _interpreter(basis(w[0])) in SHELLS | INTERPRETER and all(re.fullmatch(r"-[a-z]*", a) for a in w[1:])
 
 
 def _interpreter(p):
-    """python3.12 -> python3, damit auch Namen mit Versionsnummer als Interpreter zählen."""
+    """python3.12 -> python3, so that names with a version number count as interpreters too."""
     kurz = re.sub(r"[\d.]+$", "", p)
     return next((k for k in (p, kurz + "3", kurz) if k in INTERPRETER | SHELLS), p)
 
@@ -467,7 +467,7 @@ def _pfad(kontext, name):
 
 
 def _merke_geschriebenes(teil, kontext):
-    """Merkt Dateien, die in derselben Zeile per Heredoc oder echo entstehen (cat > x.sh <<EOF)."""
+    """Remembers files created on the same line by heredoc or echo (cat > x.sh <<EOF)."""
     w = teil.woerter
     ziel = None
     for i, t in enumerate(w):
@@ -486,7 +486,7 @@ def _merke_geschriebenes(teil, kontext):
 
 
 def lies(kontext, name):
-    """Inhalt einer Datei aus derselben Zeile oder von der Platte; None, wenn nicht lesbar."""
+    """Contents of a file from the same line or from disk; None if not readable."""
     pfad = _pfad(kontext, name)
     geschrieben = kontext.get("geschrieben", {})
     if pfad in geschrieben:
@@ -501,7 +501,7 @@ def lies(kontext, name):
 
 
 def _eigenes(kontext, name):
-    """Committete, unveränderte Skripte des Projekts gelten als gewollt und werden nicht durchsucht."""
+    """Committed, unchanged scripts of the project count as intended and are not searched."""
     pfad = _pfad(kontext, name)
     return pfad not in kontext.get("geschrieben", {}) and versioniert_und_unveraendert(pfad)
 
@@ -513,7 +513,7 @@ def _skript(name, kontext, tiefe):
 
 
 def _innere(teil, kontext, tiefe):
-    """Befehle und Code, die ein Teil seinerseits startet."""
+    """Commands and code that a part starts in turn."""
     w = ohne_runner(teil.woerter) or teil.woerter  # uv run python -c …, npx …
     p = _interpreter(basis(w[0]))
     args = w[1:]
@@ -568,11 +568,11 @@ def _powershell(args, kontext, tiefe, teil):
             yield from zerlege(" ".join(rest), kontext, tiefe + 1, teil.herkunft)
             return
         if a in ("-encodedcommand", "-enc", "-e", "-ec") and rest:
-            import base64  # selten gebraucht, deshalb erst hier
+            import base64  # rarely needed, hence only here
 
             try:
                 klar = base64.b64decode(rest[0]).decode("utf-16-le")
-            except ValueError:  # binascii.Error ist ein ValueError
+            except ValueError:  # binascii.Error is a ValueError
                 yield Teil(
                     teil.roh,
                     None,
@@ -586,7 +586,7 @@ def _powershell(args, kontext, tiefe, teil):
         if a in ("-file", "-f") and rest:
             yield from _skript(rest[0], kontext, tiefe)
             return
-    # pwsh "Remove-Item ..." ohne -Command: alles nach den Optionen ist der Befehl
+    # pwsh "Remove-Item ..." without -Command: everything after the options is the command
     positionen = [
         x
         for i, x in enumerate(args)

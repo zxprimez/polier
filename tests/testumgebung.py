@@ -1,12 +1,12 @@
-"""Die Tests laufen ohne die Polier-Einstellungen der Person, die sie startet, und fest auf Deutsch.
+"""The tests run without the Polier settings of the person who starts them, and always in German.
 
-Jede Testdatei importiert dieses Modul vor den Hooks. Ohne das erben die Tests Schalter aus der eigenen
-settings.json: Mit POLIER_HANDWERKER=an scheiterten sieben Tests, die nichts mit dem Schalter zu tun haben.
+Every test file imports this module before the hooks. Without it, the tests inherit settings from that person's
+settings.json: with POLIER_HANDWERKER=an, seven tests failed that have nothing to do with the setting.
 """
 
 import os
 
 for _name in [name for name in os.environ if name.startswith("POLIER_")]:
     del os.environ[_name]
-os.environ.pop("CLAUDE_PLUGIN_DATA", None)  # sonst schriebe der Lageplan seinen Index in den echten Datenordner
-os.environ["POLIER_SPRACHE"] = "de"  # die Tests vergleichen deutsche Texte, auch auf einem englischen System
+os.environ.pop("CLAUDE_PLUGIN_DATA", None)  # otherwise the code map would write its index to the real data folder
+os.environ["POLIER_SPRACHE"] = "de"  # the tests compare German texts, even on an English system

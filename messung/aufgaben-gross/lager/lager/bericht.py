@@ -1,4 +1,4 @@
-"""Bestandsbericht als Textzeilen."""
+"""Stock report as lines of text."""
 
 
 def zeilen(bestand) -> list[str]:

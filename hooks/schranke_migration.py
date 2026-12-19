@@ -1,4 +1,4 @@
-"""Polier-Schranke "Migration": hält Befehle an, die Datenbanken leeren oder löschen."""
+"""Polier gate "Migration": stops commands that empty or delete databases."""
 
 import re
 
@@ -15,7 +15,7 @@ AUSWEG = _t(
     "and only on a local test database.",
 )
 
-# Unterbefehle von Laravel, Rails, Sequelize, TypeORM, Doctrine, Ecto, Redis und Liquibase
+# Subcommands of Laravel, Rails, Sequelize, TypeORM, Doctrine, Ecto, Redis and Liquibase
 GEFAHR = {
     "migrate:fresh",
     "migrate:reset",
@@ -81,7 +81,7 @@ def _sql(text):
 def _ist_client(w):
     p, al = basis(w[0]), [a.lower() for a in w[1:]]
     return (
-        any(basis(a) in DB_CLIENTS for a in w)  # auch docker exec db psql ...
+        any(basis(a) in DB_CLIENTS for a in w)  # also docker exec db psql ...
         or (p == "prisma" and al[:2] == ["db", "execute"])
         or (p == "wrangler" and al[:2] == ["d1", "execute"])
         or (p == "turso" and al[:2] == ["db", "shell"])
@@ -135,7 +135,7 @@ def pruefe_teil(teil):
         or ("system" in al and "prune" in al and "--volumes" in al)
         or any(al[i : i + 2] in (["volume", "rm"], ["volume", "remove"], ["volume", "prune"]) for i in range(len(al)))
     ):
-        # Volumes sind oft die Datenbank, aber nicht immer: ein Mensch entscheidet
+        # Volumes are often the database, but not always: a human decides
         return (
             "ask",
             _t(
@@ -147,10 +147,9 @@ def pruefe_teil(teil):
 
 
 def pruefe_code(code):
-    """SQL in eingebettetem Code zählt nur, wenn der Code es an eine Datenbank schickt. Ein Mensch entscheidet.
+    """SQL in embedded code counts only if the code sends it to a database. A human decides.
 
-    Skripte, die Dateien bearbeiten, enthalten SQL oft nur als Text. Deshalb muss der Aufruf außerhalb von
-    Zeichenketten stehen.
+    Scripts that edit files often contain SQL only as text. So the call must be outside strings.
     """
     grund = _sql(code.text)
     kern = ohne_zeichenketten(code.text)
@@ -162,7 +161,7 @@ def pruefe_code(code):
 
 
 def pruefe_alle(teile, kontext):
-    """SQL an Datenbank-Clients: in der Befehlszeile, in Heredocs und in eingelesenen .sql-Dateien."""
+    """SQL passed to database clients: on the command line, in heredocs and in .sql files they read."""
     clients = [t for t in teile if t.woerter and _ist_client(ohne_runner(t.woerter) or ["-"])]
     if not clients:
         return None
@@ -175,7 +174,7 @@ def pruefe_alle(teile, kontext):
         for i, a in enumerate(w[:-1]):
             if a.lower() in DATEI_OPTIONEN:
                 texte.append(lies({"cwd": t.cwd}, w[i + 1]) or "")
-        for a in w[1:]:  # psql <drop.sql, ohne Leerzeichen
+        for a in w[1:]:  # psql <drop.sql, without a space
             umleitung = re.fullmatch(r"0?<([^<&(].*)", a)
             if umleitung:
                 texte.append(lies({"cwd": t.cwd}, umleitung.group(1)) or "")

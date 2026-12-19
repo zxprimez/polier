@@ -1,9 +1,9 @@
-"""Polier-Schranke "Pakete": fragt nach, bevor ein Paket installiert wird, das das Projekt noch nicht kennt.
+"""Polier gate "Pakete" (packages): asks before installing a package the project does not know yet.
 
-Sprachmodelle erfinden Paketnamen. Wer so einen Namen in der Registry belegt, führt beim Installieren eigenen
-Code aus. Geprüft wird ohne Netz: Ein Name ist unverdächtig, wenn er im Manifest oder Lockfile des Projekts
-steht oder zu den verbreiteten Paketen gehört. Alles andere braucht einen Blick, bevor es läuft.
-Abgedeckt: npm, pnpm, yarn, bun, pip, uv, poetry, pipx.
+Language models invent package names. Whoever registers such a name runs their own code on installation.
+The check needs no network: a name is fine if it is in the project's manifest or lockfile or is one of the
+widely used packages. Everything else needs a look before it runs.
+Covered: npm, pnpm, yarn, bun, pip, uv, poetry, pipx.
 """
 
 import json
@@ -23,7 +23,7 @@ AUSWEG = _t(
     "'pip index versions <name>' shows whether the package exists and who publishes it.",
 )
 
-# Programm -> Unterbefehle, die Pakete hinzufügen
+# program -> subcommands that add packages
 NODE = {
     "npm": {"install", "i", "add"},
     "pnpm": {"add", "install", "i"},
@@ -32,7 +32,7 @@ NODE = {
 }
 PYTHON = {"pip": {"install"}, "pipx": {"install"}, "poetry": {"add"}, "uv": {"add"}}
 PIP = re.compile(r"pip(\d+(\.\d+)?)?")
-# Optionen, deren nächstes Wort ein Wert und kein Paketname ist
+# options whose next word is a value, not a package name
 MIT_WERT = {
     "node": set("--prefix -w --workspace --registry --tag --cache --loglevel -C --dir --filter -F --cwd --otp".split()),
     "python": set(
@@ -45,9 +45,9 @@ MIT_WERT = {
     ),
 }
 KEIN_REGISTRY_NAME = ("git+", "file:", "link:", "workspace:", "github:", "jsr:")
-# "alias@npm:paket" und "npm:paket" laden das Paket hinter npm:, nicht den Aliasnamen
+# "alias@npm:package" and "npm:package" load the package after npm:, not the alias
 NPM_ALIAS = re.compile(r"^(?:(?:@[^/@\s]+/)?[^@\s]+@)?npm:")
-# So sehen Namen in der Registry aus. Was nicht passt, kann dort kein Paket sein.
+# What names in the registry look like. Anything that does not match cannot be a package there.
 GUELTIG = {
     "node": re.compile(r"(@[a-z0-9~-][a-z0-9._~-]*/)?[a-z0-9~-][a-z0-9._~-]*"),
     "python": re.compile(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?"),
@@ -56,8 +56,8 @@ ARCHIVE = (".tgz", ".whl", ".tar.gz", ".zip")
 PYTHON_DATEIEN = ("pyproject.toml", "setup.py", "setup.cfg", "Pipfile", "uv.lock", "poetry.lock", "environment.yml")
 MAX_DATEI = 2 * 1024 * 1024
 
-# Unter einem vergebenen Scope kann nur dessen Besitzer veröffentlichen: Ein erfundener Name dort scheitert,
-# statt fremden Code zu laden.
+# Only the owner of a registered scope can publish under it: an invented name there fails
+# instead of loading someone else's code.
 SCOPES = tuple(
     "@types/ @babel/ @typescript-eslint/ @eslint/ @vitejs/ @vitest/ @testing-library/ @playwright/ @tanstack/ "
     "@radix-ui/ @tailwindcss/ @reduxjs/ @angular/ @vue/ @nuxt/ @sveltejs/ @astrojs/ @nestjs/ @prisma/ @supabase/ "
@@ -108,7 +108,7 @@ BEKANNT = {
 
 
 def _art(p, args):
-    """(Art, Wörter nach dem Unterbefehl, global) für einen Installationsbefehl, sonst (None, [], False)."""
+    """(kind, words after the subcommand, global) for an install command, otherwise (None, [], False)."""
     weltweit = False
     if p == "uv" and args[:1] == ["pip"]:
         p, args = "pip", args[1:]
@@ -128,16 +128,16 @@ def _art(p, args):
 
 
 def _angaben(args, art, p=""):
-    """Was nach dem Unterbefehl kein Schalter und kein Wert eines Schalters ist."""
+    """Everything after the subcommand that is neither a switch nor the value of a switch."""
     angaben, i, offen = [], 0, 0
-    mit_wert = MIT_WERT[art] - ({"--optional"} if p == "poetry" else set())  # bei poetry ein Schalter ohne Wert
+    mit_wert = MIT_WERT[art] - ({"--optional"} if p == "poetry" else set())  # in poetry a switch without a value
     while i < len(args):
-        if offen:  # Wörter innerhalb von $( ... ) gehören zu einem anderen Befehl
+        if offen:  # words inside $( ... ) belong to another command
             offen += args[i].count("(") - args[i].count(")")
             i += 1
         elif args[i].startswith("-"):
             i += 2 if args[i] in mit_wert else 1
-        elif args[i + 1 : i + 2] == ["@"]:  # "name @ adresse": die Adresse bestimmt, was geladen wird
+        elif args[i + 1 : i + 2] == ["@"]:  # "name @ address": the address decides what is loaded
             i += 3
         else:
             angaben.append(args[i])
@@ -147,7 +147,7 @@ def _angaben(args, art, p=""):
 
 
 def _aus_registry(angabe):
-    """False für Pfade, Archive, Adressen und Git-Quellen: Dort entscheidet kein Paketname, was geladen wird."""
+    """False for paths, archives, addresses and Git sources: no package name decides what is loaded there."""
     if angabe.startswith((".", "~", "/", *KEIN_REGISTRY_NAME)) or "://" in angabe or "\\" in angabe:
         return False
     if angabe.lower().endswith(ARCHIVE) or re.match(r"^[A-Za-z]:", angabe):
@@ -156,7 +156,7 @@ def _aus_registry(angabe):
 
 
 def _name(angabe, art):
-    """Paketname ohne Version und Extras, so geschrieben, wie die Registry ihn vergleicht."""
+    """Package name without version and extras, spelled the way the registry compares it."""
     if art == "node":
         treffer = re.match(r"^(@[^/@\s]+/[^@\s]+|[^@\s]+)", angabe)
         return treffer.group(1).lower() if treffer else ""
@@ -164,7 +164,7 @@ def _name(angabe, art):
 
 
 def _aufwaerts(cwd):
-    """Die Ordner von cwd bis zur Wurzel des Repos, höchstens sechs."""
+    """The folders from cwd up to the repo root, at most six."""
     ordner = os.path.abspath(cwd)
     for _ in range(6):
         yield ordner
@@ -185,7 +185,7 @@ def _lies(pfad):
 
 
 def _deklariert(cwd, art):
-    """Namen, die das Projekt schon führt: aus package.json oder aus den Python-Manifesten und Lockfiles."""
+    """Names the project already lists: from package.json or from the Python manifests and lockfiles."""
     namen = set()
     for ordner in _aufwaerts(cwd):
         if art == "node":
@@ -201,7 +201,7 @@ def _deklariert(cwd, art):
             dateien = [d for d in os.listdir(ordner) if d in PYTHON_DATEIEN or re.fullmatch(r"requirements.*\.txt", d)]
         except OSError:
             continue
-        # shortcut: jedes Wort in diesen Dateien zählt als deklariert; genauer lesen, wenn das Fehlurteile bringt
+        # shortcut: every word in these files counts as declared; parse more precisely if that causes wrong verdicts
         for datei in dateien:
             for wort in re.findall(r"[A-Za-z0-9][A-Za-z0-9._-]*", _lies(os.path.join(ordner, datei))):
                 namen.add(_name(wort, "python"))

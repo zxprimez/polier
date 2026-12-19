@@ -1,4 +1,4 @@
-"""Kennzahlen für die Auswertung."""
+"""Key figures for the evaluation."""
 
 from hilfen import runde
 

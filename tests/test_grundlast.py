@@ -1,4 +1,4 @@
-"""Prüft den Grundlast-Bericht: die erste Anfrage aus dem Protokoll lesen und nach Herkunft aufteilen."""
+"""Checks the base load report: read the first request from the record and split it by origin."""
 
 import json
 import sys
@@ -63,7 +63,7 @@ def text(inhalt):
 
 
 def protokoll(datei, ordner="C:\\Projekte\\laden", name=True, anhang="", tag="2026-01-05", **anfrage):
-    """Schreibt ein Sitzungsprotokoll mit festgehaltener erster Anfrage und gibt deren Texte zurück."""
+    """Writes a session record with a recorded first request and returns its texts."""
     hinweise = HINWEISE.replace("{name}", 'This connector is named "Musterdienst".\n' if name else "")
     inhalt = [text("Bau die Kasse.")]
     if anhang:
@@ -94,27 +94,36 @@ class Grundlast(unittest.TestCase):
         self.assertEqual(anfrage["tokens"], 1000)
         self.assertEqual(anfrage["namen"], {KENNUNG: "Musterdienst"})
         for herkunft, teil in (
-            (grundlast.SELBST, "Systemtext"),
-            (grundlast.SELBST, "Werkzeugschemata"),
-            (KENNUNG, "Werkzeugschemata"),
-            (KENNUNG, "nachladbare Werkzeuge"),
-            (KENNUNG, "MCP-Anleitung"),
-            ("beispiel", "Werkzeugschemata"),  # der Server eines Plugins zählt zum Plugin
-            ("beispiel", "Skill-Liste"),
-            (grundlast.OHNE_PLUGIN, "Skill-Liste"),
-            (grundlast.POLIER, "Agenten-Liste"),
-            (grundlast.POLIER, "Hook-Kontext"),
-            (grundlast.EIGEN, "Anweisungsdateien"),
+            (grundlast.SELBST, "system text"),
+            (grundlast.SELBST, "tool schemas"),
+            (KENNUNG, "tool schemas"),
+            (KENNUNG, "deferred tools"),
+            (KENNUNG, "MCP instructions"),
+            ("beispiel", "tool schemas"),  # a plugin's server counts towards the plugin
+            ("beispiel", "skill list"),
+            (grundlast.OHNE_PLUGIN, "skill list"),
+            (grundlast.POLIER, "agent list"),
+            (grundlast.POLIER, "hook context"),
+            (grundlast.EIGEN, "instruction files"),
         ):
             self.assertGreater(teile[herkunft, teil], 0, (herkunft, teil))
-        self.assertNotIn("Hinweise", {herkunft for herkunft, _ in teile})  # eine Überschrift ist kein Server
+        self.assertNotIn("Hinweise", {herkunft for herkunft, _ in teile})  # a heading is not a server
         self.assertIn("gehört zur Anleitung", hinweise)
         self.assertGreater(
-            teile[KENNUNG, "MCP-Anleitung"], len("Diese Überschrift gehört zur Anleitung des Musterdienstes")
+            teile[KENNUNG, "MCP instructions"], len("Diese Überschrift gehört zur Anleitung des Musterdienstes")
         )
-        # Kein Zeichen geht verloren oder zählt doppelt
+        # No character gets lost or counts twice
         schemata = sum(len(json.dumps(w, ensure_ascii=False)) for w in WERKZEUGE)
         self.assertEqual(sum(teile.values()), len(SYSTEM) + schemata + len(hinweise) + len("Bau die Kasse."))
+
+    def test_angehaengter_lageplan_zaehlt_in_beiden_sprachen_zu_polier(self):
+        for kopf in (
+            "Lageplan von Polier zu diesem Auftrag: kasse.py",
+            "Code map from Polier for this brief: kasse.py",
+        ):
+            teile = grundlast.Counter()
+            grundlast.zerlege(f"<system-reminder>x</system-reminder>Bau die Kasse. {kopf}", teile, set())
+            self.assertEqual(teile[grundlast.POLIER, "code map for the task"], len(kopf))
 
     def test_unvollstaendige_anfragen_fallen_weg(self):
         protokoll(self.historie / "laden" / "fortgesetzt.jsonl", keep=3)
@@ -126,15 +135,15 @@ class Grundlast(unittest.TestCase):
         self.assertIsNone(grundlast.lies(self.historie / "fehlt.jsonl"))
 
     def test_bericht_nennt_verbinder_beim_namen_und_laesst_anhaenge_weg(self):
-        for nr in range(3):  # den Namen nennt nur eine der Sitzungen
+        for nr in range(3):  # only one of the sessions gives the name
             protokoll(self.historie / "laden" / f"s{nr}.jsonl", name=nr == 0)
         protokoll(self.historie / "laden" / "bild.jsonl", anhang="A" * 200_000)
         text = grundlast.auswertung(self.historie, tage=0)
-        self.assertIn("Grundlast: 3 Sitzungen, erste Anfrage im Median 1.0 Tsd. Tokens", text)
-        self.assertIn("1 Sitzungen mit großem Anhang", text)
-        self.assertIn("Verbinder Musterdienst", text)
+        self.assertIn("Base load: 3 sessions, first request 1.0k tokens in the median", text)
+        self.assertIn("1 sessions with a large attachment", text)
+        self.assertIn("Connector Musterdienst", text)
         self.assertNotIn(KENNUNG, text)
-        self.assertRegex(text, r"\n  polier +0\.\d")  # Poliers eigener Anteil steht immer da
+        self.assertRegex(text, r"\n  polier +0\.\d")  # Polier's own share is always listed
 
     def test_messlaeufe_und_subagenten(self):
         protokoll(self.historie / "laden" / "echt.jsonl")
@@ -143,17 +152,17 @@ class Grundlast(unittest.TestCase):
         protokoll(agent)
         agent.with_suffix(".meta.json").write_text(json.dumps({"agentType": "polier:handwerker"}), encoding="utf-8")
         echt = grundlast.auswertung(self.historie, tage=0)
-        self.assertIn("Grundlast: 1 Sitzungen", echt)
+        self.assertIn("Base load: 1 sessions", echt)
         self.assertRegex(echt, r"polier:handwerker +1\.0 +1")
-        self.assertIn("Grundlast: 1 Sitzungen", grundlast.auswertung(self.historie, tage=0, messlaeufe=True))
+        self.assertIn("Base load: 1 sessions", grundlast.auswertung(self.historie, tage=0, messlaeufe=True))
         self.assertNotIn("handwerker", grundlast.auswertung(self.historie, tage=0, messlaeufe=True))
-        self.assertIn("Keine Sitzung", grundlast.auswertung(self.historie / "leer", tage=0))
+        self.assertIn("No session with a recorded first request", grundlast.auswertung(self.historie / "leer", tage=0))
 
     def test_zeitraum_zaehlt_den_starttag_nicht_das_aenderungsdatum(self):
-        protokoll(self.historie / "laden" / "alt.jsonl")  # die Datei ist frisch, die Sitzung nicht
-        self.assertIn("Keine Sitzung", grundlast.auswertung(self.historie, tage=14))
+        protokoll(self.historie / "laden" / "alt.jsonl")  # the file is fresh, the session is not
+        self.assertIn("No session with a recorded first request", grundlast.auswertung(self.historie, tage=14))
         protokoll(self.historie / "laden" / "neu.jsonl", tag=time.strftime("%Y-%m-%d", time.gmtime()))
-        self.assertIn("Grundlast: 1 Sitzungen", grundlast.auswertung(self.historie, tage=14))
+        self.assertIn("Base load: 1 sessions", grundlast.auswertung(self.historie, tage=14))
 
 
 if __name__ == "__main__":

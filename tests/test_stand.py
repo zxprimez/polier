@@ -1,4 +1,4 @@
-"""Prüft den Stand aus Notizen: Auswahl, Auszug, Grenzen und die Weitergabe beim Sitzungsstart."""
+"""Tests the project status from notes: selection, excerpt, limits and passing it on at session start."""
 
 import os
 import shutil
@@ -89,7 +89,7 @@ class Stand(Projekt):
     def test_frische_notiz_zuerst_und_ueberholte_wird_benannt(self):
         self.schreibe("docs/ALT.md", "## Stand\n- alter Stand\n")
         self.schreibe("docs/NEU.md", "## Stand\n- neuer Stand\n")
-        self.commit()  # ab jetzt weiß Git, wann zuletzt gearbeitet wurde
+        self.commit()  # from here on, Git knows when work last happened
         self.alt("docs/ALT.md", 20)
         text = stand.stand(str(self.projekt))
         self.assertLess(text.index("neuer Stand"), text.index("alter Stand"))
@@ -105,11 +105,11 @@ class Stand(Projekt):
     def test_arbeit_in_repos_unter_dem_projektordner_zaehlt(self):
         self.schreibe("notizen/UEBERGABE.md", "## Stand\n- alter Stand\n")
         self.alt("notizen/UEBERGABE.md", 40)
-        shutil.rmtree(self.projekt / ".git")  # der Projektordner selbst ist kein Repo, app/ darunter schon
+        shutil.rmtree(self.projekt / ".git")  # the project folder itself is not a repo, app/ below it is
         self.schreibe("app/.git/logs/HEAD")
         self.alt("app/.git/logs/HEAD", 40)
-        self.assertIn("alter Stand", stand.stand(str(self.projekt)))  # seit der Notiz ist nichts passiert
-        self.schreibe("app/.git/worktrees/eins/logs/HEAD")  # gearbeitet wird in einem Worktree
+        self.assertIn("alter Stand", stand.stand(str(self.projekt)))  # nothing has happened since the note
+        self.schreibe("app/.git/worktrees/eins/logs/HEAD")  # work happens in a worktree
         self.assertIsNone(stand.stand(str(self.projekt)))
 
     def test_eigene_pfade_auch_ausserhalb_des_projekts(self):

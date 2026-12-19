@@ -1,1 +1,1 @@
-Implementiere parse_dauer in zeit.py. Die Funktion liest Angaben wie "1h30m" und gibt die Dauer in Sekunden zurück.
+Implement parse_dauer in zeit.py. The function reads values such as "1h30m" and returns the duration in seconds.

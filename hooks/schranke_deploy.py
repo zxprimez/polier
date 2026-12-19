@@ -1,4 +1,4 @@
-"""Polier-Schranke "Deploy": fragt nach, bevor etwas auf fremde Rechner oder in Produktion geht."""
+"""Polier gate "Deploy": asks before anything goes to other machines or into production."""
 
 import os
 import re
@@ -18,7 +18,7 @@ AUSWEG = _t(
 ALIASE = {"netlify-cli": "netlify", "firebase-tools": "firebase"}
 PROD_REMOTES = {"heroku", "dokku", "production", "prod", "live"}
 SSH_MIT_WERT = set("BbcDEeFIiJLlmOoPpQRSWw")
-# scp und rsync: Optionen, deren nächstes Wort ein Wert und kein Pfad ist
+# scp and rsync: options whose next word is a value, not a path
 KOPIE_MIT_WERT = set(
     "-P -i -o -F -c -l -J -S -e -f -T -B -M --rsh --exclude --include --exclude-from --include-from --files-from "
     "--filter --chmod --chown --rsync-path --port --password-file --log-file --link-dest --compare-dest "
@@ -28,7 +28,7 @@ SCRIPT_RUNNER = {"npm", "pnpm", "yarn", "bun"}
 ZIEL_RUNNER = {"make", "just", "task", "mage"}
 HEIKLE_NAMEN = re.compile(r"deploy|release|publish", re.I)
 
-# Programm -> Unterbefehle, die veröffentlichen oder Produktion ändern
+# program -> subcommands that publish or change production
 UNTERBEFEHLE = {
     "firebase": {"deploy"},
     "fly": {"deploy"},
@@ -69,14 +69,14 @@ UNTERBEFEHLE = {
 
 
 def _entfernt(arg):
-    """host:pfad oder user@host:pfad, aber kein Laufwerk wie C:/."""
+    """host:path or user@host:path, but not a drive like C:/."""
     if arg.startswith(("rsync://", "ssh://", "sftp://")):
         return True
     return bool(re.match(r"^(?:[\w.-]+@)?[\w.-]{2,}:", arg))
 
 
 def _vertraut(p, args):
-    """True, wenn jeder Zielrechner in POLIER_VERTRAUTE_HOSTS steht (Komma-Liste, z. B. der eigene Server)."""
+    """True if every target host is listed in POLIER_VERTRAUTE_HOSTS (comma-separated, e.g. your own server)."""
     vertraut = {h.strip().lower() for h in os.environ.get("POLIER_VERTRAUTE_HOSTS", "").split(",") if h.strip()}
     if not vertraut:
         return False
@@ -92,14 +92,14 @@ def _vertraut(p, args):
 
 
 def _freigegeben(p, al):
-    """True, wenn der Befehl in POLIER_FREIGEGEBEN steht, etwa "gh release create, npm publish".
+    """True if the command is listed in POLIER_FREIGEGEBEN, e.g. "gh release create, npm publish".
 
-    Ein Eintrag braucht Programm und Unterbefehl: ein Programmname allein gäbe alles frei, was es kann.
+    An entry needs program and subcommand: a program name alone would allow everything the program can do.
     """
     w = [a for a in al if not a.startswith("-")]
     for eintrag in os.environ.get("POLIER_FREIGEGEBEN", "").lower().split(","):
         prog, sub = eintrag.split()[:1], eintrag.split()[1:]
-        # am Stück, aber nicht zwingend vorn: vor dem Unterbefehl kann der Wert einer Option stehen (--repo x)
+        # contiguous, but not necessarily first: an option value may precede the subcommand (--repo x)
         if sub and prog == [p] and any(w[i : i + len(sub)] == sub for i in range(len(w))):
             return True
     return False
@@ -113,8 +113,8 @@ def _ssh_befehl(args):
 
 
 def _kopieziel(args):
-    """Das letzte Pfad-Argument von scp oder rsync, also das Ziel; Optionen dürfen auch dahinter stehen."""
-    # shortcut: unbekannte Optionen mit getrenntem Wert verschieben das Ziel; KOPIE_MIT_WERT ergänzen, wenn das auffällt
+    """The last path argument of scp or rsync, i.e. the target; options may follow it."""
+    # shortcut: unknown options with a separate value shift the target; extend KOPIE_MIT_WERT if that shows up
     pfade, i = [], 0
     while i < len(args):
         if args[i].startswith("-"):
@@ -126,7 +126,7 @@ def _kopieziel(args):
 
 
 def _s3_schreibt(al):
-    """aws s3: True, wenn in einen Bucket geschrieben oder dort gelöscht wird. Herunterladen bleibt frei."""
+    """aws s3: True if the command writes to a bucket or deletes there. Downloading stays allowed."""
     if "s3" not in al:
         return False
     sub = next((a for a in al[al.index("s3") + 1 :] if not a.startswith("-")), "")
@@ -135,13 +135,13 @@ def _s3_schreibt(al):
     urls = [i for i, a in enumerate(al) if a.startswith("s3://")]
     if sub not in ("cp", "sync") or not urls:
         return False
-    # Beim Herunterladen folgt auf die eine s3-Adresse das lokale Ziel
+    # When downloading, the single s3 address is followed by the local target
     folgt = al[urls[0] + 1 : urls[0] + 2]
     return len(urls) > 1 or not folgt or folgt[0].startswith("-")
 
 
 def _gh(al):
-    """gh: Release, öffentlich machen, auf GitHub löschen oder einen Deploy-Workflow starten."""
+    """gh: create a release, make something public, delete on GitHub or start a deploy workflow."""
     w = [a for a in al if not a.startswith("-")]
     befehl = " ".join(w[:2])
     if "release" in al and "create" in al:
@@ -151,11 +151,11 @@ def _gh(al):
         oeffentlich or befehl == "gist create" and "-p" in al
     ):
         return _t(f"gh {befehl} macht etwas öffentlich", f"gh {befehl} makes something public")
-    # Einen Zweig per API löschen ist wie git push --delete und bleibt frei
+    # Deleting a branch via the API is like git push --delete and stays allowed
     zweig = any("/git/refs/heads/" in a for a in al)
     if not zweig and (w[1:2] in (["delete"], ["delete-asset"]) or (w[:1] == ["api"] and "delete" in al)):
         return _t(f"gh {befehl} löscht auf GitHub", f"gh {befehl} deletes on GitHub")
-    if befehl == "workflow run" and HEIKLE_NAMEN.search(" ".join(w[2:3])):  # nur der Name, nicht -f-Werte
+    if befehl == "workflow run" and HEIKLE_NAMEN.search(" ".join(w[2:3])):  # only the name, not -f values
         return _t(
             "gh workflow run startet einen Deploy- oder Release-Workflow",
             "gh workflow run starts a deploy or release workflow",

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Polier-Abnahme: Stop-Hook, der Claude erst "fertig" sagen lässt, wenn die Kriterien grün sind.
+"""Polier acceptance check (Abnahme): Stop hook that only lets Claude say "done" once the criteria are green.
 
-Liest .polier/abnahme.yaml im Projekt, führt jeden Befehl aus und blockiert das Beenden, solange einer rot ist.
-Nach drei roten Versuchen in einer Sitzung gibt er an den Menschen ab, statt Claude im Kreis laufen zu lassen.
-Bei großen Änderungen verlangt er einmal pro Sitzung ein Gutachten des Subagenten "gutachter".
-Nur Python-Standardbibliothek.
+Reads .polier/abnahme.yaml in the project, runs every command and blocks stopping as long as one of them is red.
+After three red attempts in a session it hands over to the human instead of letting Claude go in circles.
+For large changes it asks once per session for a review by the subagent "gutachter" (reviewer).
+Python standard library only.
 """
 
 import json
@@ -18,16 +18,16 @@ from tagebuch import ins_bautagebuch
 
 MAX_VERSUCHE = 3
 STANDARD_TIMEOUT = 300
-GROSSE_AENDERUNG = 150  # geänderte Zeilen, ab denen der Gutachter einmal prüfen soll
-# POLIER_GUTACHTER_AB ändert die Schwelle, 0 schaltet den Gutachter ab
+GROSSE_AENDERUNG = 150  # changed lines from which the reviewer should take one look
+# POLIER_GUTACHTER_AB changes the threshold, 0 turns the reviewer off
 PAUSEN = ("grundriss.entwurf", "kolonne.laeuft")
-PAUSE_MAX_SEKUNDEN = 2 * 3600  # eine vergessene Markierung schaltet die Abnahme nicht dauerhaft ab
+PAUSE_MAX_SEKUNDEN = 2 * 3600  # a forgotten marker does not turn the acceptance check off for good
 AUSGABE_ZEILEN = 25
-MAX_ZEICHEN = 6000  # Obergrenze für die Fehlerausgabe an Claude, rund 1.500 Tokens
+MAX_ZEICHEN = 6000  # upper limit for the error output sent to Claude, about 1,500 tokens
 KURZ_ZEILEN = 8
-LEERER_BAUM = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"  # git: der Baum ohne Dateien
-KONTEXT_AB = 300_000  # Tokens im Kontext, ab denen die Person am Ende eines Zugs einen Hinweis bekommt
-# Polier schreibt diese Dateien selbst; sie dürfen den Arbeitsstand nicht verändern
+LEERER_BAUM = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"  # git: the tree without files
+KONTEXT_AB = 300_000  # tokens in the context from which the person gets a hint at the end of a turn
+# Polier writes these files itself; they must not change the working state
 OHNE_PROTOKOLL = (
     ".",
     ":(exclude).polier/abnahme_stand.json",
@@ -43,7 +43,7 @@ class Unlesbar(ValueError):
 
 
 def lies_kriterien(text):
-    """Liest die einfache YAML-Form aus der Vorlage: eine Liste "kriterien" mit name, befehl, timeout."""
+    """Reads the simple YAML form from the template: a list "kriterien" with name, befehl, timeout."""
     kriterien, aktuell = [], None
     for nummer, zeile in enumerate(text.splitlines(), 1):
         inhalt = zeile.split(" #", 1)[0].rstrip()
@@ -84,7 +84,7 @@ def lies_kriterien(text):
 
 
 def _git(projekt, *args):
-    import subprocess  # erst hier: in Projekten ohne Abnahme soll der Hook sofort fertig sein
+    import subprocess  # only here: in projects without an acceptance check the hook should finish at once
 
     try:
         r = subprocess.run(["git", *args], cwd=projekt, capture_output=True, timeout=20)
@@ -94,7 +94,7 @@ def _git(projekt, *args):
 
 
 def fingerabdruck(projekt):
-    """Hash über den Arbeitsstand; None außerhalb von git (dann wird jedes Mal geprüft)."""
+    """Hash of the working state; None outside git (then every stop is checked)."""
     status = _git(projekt, "status", "--porcelain=v1", "-z", "--", *OHNE_PROTOKOLL)
     if status is None:
         return None
@@ -113,10 +113,10 @@ def fingerabdruck(projekt):
 
 
 def sitzungsbasis(projekt, protokoll):
-    """Der letzte Commit vor Beginn der Sitzung, sonst HEAD.
+    """The last commit before the session began, otherwise HEAD.
 
-    Wer nach jedem Schritt committet, hat beim Beenden keine offenen Änderungen mehr. Gemessen an HEAD sähe der
-    Gutachter dann nie etwas. Der Sitzungsbeginn steht als Zeitstempel am Anfang des Protokolls.
+    If you commit after every step, no open changes are left when the session stops. Measured against HEAD, the
+    reviewer would then never see anything. The session start is the timestamp at the beginning of the transcript.
     """
     try:
         with open(protokoll, "rb") as f:
@@ -137,9 +137,9 @@ def sitzungsbasis(projekt, protokoll):
     if not wurzeln:
         return "HEAD"
     if min(wurzeln) > beginn:
-        return LEERER_BAUM  # das Repo entstand erst in dieser Sitzung: alles darin ist neu
+        return LEERER_BAUM  # the repo was only created in this session: everything in it is new
     davor = (_git(projekt, "rev-list", "-1", f"--before={stempel}", "HEAD") or b"").decode().strip()
-    return davor or "HEAD"  # im Zweifel der enge Vergleich: lieber kein Gutachten als eins über das ganze Repo
+    return davor or "HEAD"  # when in doubt, the narrow comparison: better no review than one of the whole repo
 
 
 def geaenderte_zeilen(projekt, basis="HEAD"):
@@ -156,11 +156,11 @@ def geaenderte_zeilen(projekt, basis="HEAD"):
 
 
 def pruefe(kriterium, projekt):
-    """Führt ein Kriterium aus. Gibt (grün?, letzte Ausgabezeilen) zurück."""
+    """Runs one criterion. Returns (green?, last output lines)."""
     import subprocess
 
     try:
-        # Der Befehl stammt aus der abnahme.yaml des Projekts, wie ein npm-Skript; deshalb über die Shell.
+        # The command comes from the project's abnahme.yaml, like an npm script; that is why it goes through the shell.
         r = subprocess.run(
             kriterium["befehl"], shell=True, cwd=projekt, capture_output=True, timeout=kriterium["timeout"]
         )
@@ -176,10 +176,10 @@ def pruefe(kriterium, projekt):
 
 
 def fasse_zusammen(rot):
-    """Fehlerausgaben für Claude, so knapp wie ohne Informationsverlust möglich.
+    """Error output for Claude, as short as possible without losing information.
 
-    Gleiche Ausgaben erscheinen einmal mit allen betroffenen Kriterien. Wird es trotzdem zu lang, bleiben je
-    Kriterium die letzten Zeilen, denn dort steht der Fehler; den Rest kann Claude mit dem Befehl selbst holen.
+    Identical output appears once with all affected criteria. If it is still too long, the last lines of each
+    criterion stay, because that is where the error is; Claude can get the rest by running the command itself.
     """
     gruppen = {}
     for k, ausgabe in rot:
@@ -214,14 +214,14 @@ def speichere_stand(pfad, stand):
         with open(pfad, "w", encoding="utf-8") as f:
             json.dump(stand, f)
     except OSError:
-        pass  # ohne Stand zählt der Hook nur nicht mit, er prüft trotzdem
+        pass  # without the state file the hook only loses count, it still checks
 
 
 def pausiert(ordner):
-    """True, solange eine frische Markierung sagt, dass gerade nicht abgenommen werden kann.
+    """True as long as a fresh marker says that acceptance is not possible right now.
 
-    grundriss.entwurf: der Bauplan wartet noch auf das Ja der Person, gebaut wurde noch nichts.
-    kolonne.laeuft:    die Lose sind noch nicht zusammengeführt, die Kolonne prüft danach selbst.
+    grundriss.entwurf: the plan is still waiting for the person's yes, nothing has been built yet.
+    kolonne.laeuft:    the lots are not merged yet, the crew runs the check itself afterwards.
     """
     for name in PAUSEN:
         try:
@@ -240,13 +240,13 @@ def gutachter_ab():
 
 
 def entscheide(daten, projekt):
-    """Gibt die Hook-Antwort als dict zurück, oder None, wenn Claude ohne Meldung aufhören darf."""
+    """Returns the hook response as a dict, or None if Claude may stop without a message."""
     ordner = os.path.join(projekt, ".polier")
     try:
         with open(os.path.join(ordner, "abnahme.yaml"), encoding="utf-8") as f:
             text = f.read()
     except OSError:
-        return None  # kein Grundriss mit Abnahme in diesem Projekt
+        return None  # no plan with an acceptance check in this project
     if pausiert(ordner):
         return None
     sitzung = str(daten.get("session_id", "ohne-sitzung"))
@@ -254,7 +254,7 @@ def entscheide(daten, projekt):
     stand = lade_stand(stand_pfad)
     fp = fingerabdruck(projekt)
     if fp and fp == stand.get("gruen"):
-        daten["abnahme_gruen"] = True  # seit der letzten grünen Abnahme hat sich nichts geändert
+        daten["abnahme_gruen"] = True  # nothing has changed since the last green acceptance check
         return None
 
     try:
@@ -333,16 +333,16 @@ def entscheide(daten, projekt):
 
 
 def mit_belegen(daten, projekt, antwort):
-    """Prüft Claudes Schlussnachricht auf Aussagen ohne Beleg, sofern nicht schon die Abnahme blockiert.
+    """Checks Claude's final message for claims without evidence, unless the acceptance check already blocks.
 
-    Jeder Fund kommt ins Bautagebuch. Fehlt ein Beleg ganz, bekommt der Mensch eine Meldung. Mit
-    POLIER_BELEGE=sperren muss Claude beim ersten solchen Fund einer Sitzung nachliefern oder die Aussage
-    korrigieren; POLIER_BELEGE=aus schaltet die Prüfung ab.
+    Every finding goes into the Polier log. If evidence is missing entirely, the human gets a message. With
+    POLIER_BELEGE=sperren Claude has to supply the evidence or correct the claim at the first such finding of a
+    session; POLIER_BELEGE=aus turns the check off.
     """
     if antwort and antwort.get("decision") == "block":
         return antwort
     if pausiert(os.path.join(projekt, ".polier")):
-        return antwort  # in der Planung stehen Kriterien im Text, keine Erfolgsmeldungen
+        return antwort  # during planning the text contains criteria, not success reports
     import belege
 
     funde = belege.pruefe(
@@ -375,9 +375,9 @@ def mit_belegen(daten, projekt, antwort):
     sitzung = str(daten.get("session_id", "ohne-sitzung"))
     stand_pfad = os.path.join(projekt, ".polier", "abnahme_stand.json")
     stand = lade_stand(stand_pfad)
-    # Ein veralteter Beleg kann auch ein Lauf sein, den das Protokoll nicht zeigt: Er steht nur im Bautagebuch.
-    # Fehlt der Beleg ganz, erfährt es der Mensch. Claude muss nur nachliefern, wenn POLIER_BELEGE=sperren
-    # gesetzt ist, und dann einmal je Sitzung: In 2.771 echten Schlussnachrichten war kein Fund eine Erfindung.
+    # Outdated evidence can also be a run that the transcript does not show: it only goes into the Polier log.
+    # If evidence is missing entirely, the human is told. Claude only has to supply it if POLIER_BELEGE=sperren
+    # is set, and then once per session: in 2,771 real final messages not one finding was a fabrication.
     harte = [f for f in funde if f[3] == belege.FEHLT]
     if not harte:
         return antwort
@@ -411,11 +411,11 @@ def kontext_ab():
 
 
 def kontext(protokoll):
-    """Die Eingangs-Tokens der letzten Anfrage der Hauptsitzung, aus dem Ende des Protokolls. 0, wenn unklar."""
+    """The input tokens of the main session's last request, from the end of the transcript. 0 if unclear."""
     try:
         with open(protokoll, "rb") as f:
             f.seek(0, os.SEEK_END)
-            f.seek(max(0, f.tell() - 400_000))  # shortcut: steht die letzte Anfrage weiter vorn, kommt kein Hinweis
+            f.seek(max(0, f.tell() - 400_000))  # shortcut: if the last request is further up, there is no hint
             zeilen = f.read().splitlines()
     except (OSError, TypeError):
         return 0
@@ -436,11 +436,11 @@ def kontext(protokoll):
 
 
 def kontext_hinweis(daten, projekt):
-    """Ein Satz für die Person, wenn der Kontext am Ende eines Zugs über der Schwelle liegt, einmal je Überschreitung.
+    """One sentence for the person if the context is above the threshold at the end of a turn, once per crossing.
 
-    Jede Anfrage liest den ganzen Kontext wieder mit. In 102 eigenen Hauptsitzungen hätte ein Neuanfang oder eine
-    Komprimierung an jedem Zugende über 300 Tsd. Tokens bis zu 8,5 % der Eingangs-Tokens gespart (3,9 % nach Preis),
-    bei 2,8 Hinweisen je Tag. Der Hinweis geht nur an die Person und kostet keine Tokens.
+    Every request reads the whole context again. In 102 of our own main sessions, a fresh start or a compaction at
+    every end of turn above 300k tokens would have saved up to 8.5% of the input tokens (3.9% by price), at 2.8 hints
+    per day. The hint only goes to the person and costs no tokens.
     """
     ab = kontext_ab()
     if not ab:
@@ -454,17 +454,17 @@ def kontext_hinweis(daten, projekt):
     gemeldet, sitzung = lade_stand(pfad), str(daten.get("session_id", "ohne-sitzung"))
     tokens = kontext(daten.get("transcript_path"))
     if (tokens > ab) == (sitzung in gemeldet):
-        return None  # schon gemeldet, oder nichts zu melden
+        return None  # already reported, or nothing to report
     if tokens > ab:
         gemeldet[sitzung] = tokens
     else:
-        del gemeldet[sitzung]  # wieder darunter, etwa nach einer Komprimierung: Der Hinweis darf wiederkommen
+        del gemeldet[sitzung]  # below the threshold again, for example after a compaction: the hint may come back
     try:
         os.makedirs(ordner, exist_ok=True)
         with open(pfad, "w", encoding="utf-8") as f:
             json.dump(dict(list(gemeldet.items())[-50:]), f)
     except OSError:
-        return None  # ohne Merkzettel käme der Hinweis nach jedem Zug
+        return None  # without the state file the hint would come after every turn
     if tokens <= ab:
         return None
     ins_bautagebuch(
@@ -486,14 +486,14 @@ def main():
         if not isinstance(daten, dict):
             raise ValueError
     except ValueError:
-        sys.exit(0)  # ohne lesbare Eingabe lieber Claude aufhören lassen als endlos blockieren
+        sys.exit(0)  # without readable input, better let Claude stop than block forever
     projekt = os.environ.get("CLAUDE_PROJECT_DIR") or daten.get("cwd") or os.getcwd()
     antwort = mit_belegen(daten, projekt, entscheide(daten, projekt))
     hinweis = None if (antwort or {}).get("decision") == "block" else kontext_hinweis(daten, projekt)
     if hinweis:
         antwort = {**(antwort or {}), "systemMessage": f"{(antwort or {}).get('systemMessage', '')} {hinweis}".strip()}
     if antwort:
-        print(json.dumps(antwort))  # ASCII-JSON, egal welche Konsole
+        print(json.dumps(antwort))  # ASCII JSON, whatever the console
     sys.exit(0)
 
 

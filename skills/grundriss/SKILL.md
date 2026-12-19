@@ -1,26 +1,26 @@
 ---
 name: grundriss
-description: Bauplan und prüfbare Kriterien, bevor gebaut oder geändert wird / Plan and testable criteria before building or changing something
+description: Plan and testable criteria before building or changing something
 ---
 
-# Grundriss
+# Grundriss (plan)
 
-Du klärst eine Idee, bevor gebaut wird. Am Ende stehen `.polier/grundriss.md` (der Bauplan), `.polier/abnahme.yaml` (Befehle, die grün sein müssen) und `.polier/umfang.txt` (wo gebaut wird). Der Abnahme-Hook führt genau diese Befehle aus, bevor Claude "fertig" melden darf. Die Kriterien müssen deshalb echt prüfbar sein.
+You settle an idea before anything is built. The result is `.polier/grundriss.md` (the plan), `.polier/abnahme.yaml` (commands that must be green) and `.polier/umfang.txt` (where the work happens). The acceptance hook runs exactly these commands before Claude may report "done", so the criteria must be genuinely checkable.
 
-1. **Bestand ansehen.** Gibt es schon `.polier/grundriss.md`, lies ihn und frag, ob er ergänzt oder ersetzt werden soll. Lies aus `package.json`, `pyproject.toml`, `Makefile` oder README, was schon da ist: Sprache, Framework, Testbefehle. Frag nichts, was dort steht.
+1. **Look at what exists.** If there already is a `.polier/grundriss.md`, read it and ask whether to extend or replace it. Read from `package.json`, `pyproject.toml`, `Makefile` or the README what is already there: language, framework, test commands. Ask nothing that is answered there.
 
-2. **Entwurf zuerst.** Schreib in einer Nachricht einen vollständigen Vorschlag mit diesen sechs Punkten, knapp und konkret:
-   Ziel (was, für wen) · Rollen (wer darf was) · Abläufe (Schritte, je ein Fehlerfall) · Regeln (was nie passieren darf) · Nicht im Umfang · Fertig (woran man es prüft).
-   Geht es um bestehenden Code (Fehler, Umbau, Erweiterung), gilt die kurze Form: Ziel · Ist (was heute passiert und wo im Code; die genannten Dateien vorher wirklich lesen, keine Pfade raten) · Soll · Bleibt unverändert · Nicht im Umfang · Fertig. Vorlage `vorlagen/aenderung.md`. Bei einem Fehler gehört ein Test zur Aufgabe, der ihn zeigt und vor der Korrektur rot ist. Die bestehenden Tests für "Bleibt unverändert" gehören in die Abnahme. Rollen, Abläufe und Daten entfallen.
-   Markiere jede Annahme mit "(Annahme)". Stell am Ende höchstens drei Fragen, nur zu dem, was du nicht sinnvoll annehmen kannst. Lässt die Idee kein Ziel erkennen, frag zuerst nur danach.
+2. **Draft first.** In one message, write a complete proposal with these six points, short and concrete:
+   Goal (what, for whom) · Roles (who may do what) · Flows (steps, one error case each) · Rules (what must never happen) · Out of scope · Done (how to check it).
+   If it is about existing code (bug, refactoring, extension), use the short form: Goal · Current (what happens today and where in the code; really read the files you name first, do not guess paths) · Target · Stays unchanged · Out of scope · Done. Template `vorlagen/aenderung.en.md`. For a bug, the task includes a test that shows it and is red before the fix. The existing tests for "Stays unchanged" belong in the acceptance check. Roles, flows and data are dropped.
+   Mark every assumption with "(assumption)". End with at most three questions, only about what you cannot sensibly assume. If the idea shows no goal, ask only about that first.
 
-3. **Einarbeiten.** Übernimm die Antworten. Frag nur nach, wenn eine Antwort etwas Neues aufwirft, dann eine Frage pro Nachricht. Was offen bleibt, kommt unter "Offene Fragen".
+3. **Work in the answers.** Only follow up when an answer raises something new, then one question per message. Whatever stays open goes under "Open questions".
 
-4. **Schreiben.** Lege zuerst die leere Datei `.polier/grundriss.entwurf` an: Solange sie existiert, wartet der Abnahme-Hook, denn gebaut ist noch nichts. Dann:
-   - `.polier/grundriss.md` nach `vorlagen/grundriss.md` aus diesem Skill-Ordner. Nur, was die Person gesagt oder bestätigt hat. Abschnitte ohne Inhalt löschen, keine Platzhalter stehen lassen.
-   - `.polier/abnahme.yaml` nach `vorlagen/abnahme.yaml`: nur `name`, `befehl`, optional `timeout`. Nur Befehle, die es gibt oder die du im selben Zug einrichtest. Jede Regel und jeder Ablauf braucht einen Test, auf den ein Kriterium zeigt. Fehlt der Test, gehört er zur Aufgabe. Ein Kriterium, das immer grün ist, ist keins.
-   - `.polier/umfang.txt`: je Zeile ein Muster für die Dateien und Ordner, die dieser Bauplan anfasst, zum Beispiel `src/`, `tests/`, `README.md`, `package*.json`. Weit genug für Tests, Konfiguration und Doku, aber nicht `*`. Bei Änderungen außerhalb fragt Polier nach. Lässt sich der Umfang nicht eingrenzen, lass die Datei weg.
-   - `.gitignore` um diese Zeilen ergänzen, damit Protokolle draußen bleiben und der Bauplan drin:
+4. **Write.** First create the empty file `.polier/grundriss.entwurf`: as long as it exists, the acceptance hook waits, because nothing has been built yet. Then:
+   - `.polier/grundriss.md` from `vorlagen/grundriss.en.md` in this skill folder. Only what the person said or confirmed. Delete sections without content, leave no placeholders.
+   - `.polier/abnahme.yaml` from `vorlagen/abnahme.en.yaml`: only `name`, `befehl` and optionally `timeout`. Only commands that exist or that you set up in the same turn. Every rule and every flow needs a test that a criterion points to. If the test is missing, it is part of the task. A criterion that is always green is none.
+   - `.polier/umfang.txt`: one pattern per line for the files and folders this plan touches, for example `src/`, `tests/`, `README.md`, `package*.json`. Wide enough for tests, configuration and docs, but not `*`. Polier asks before changes outside it. If the scope cannot be narrowed down, leave the file out.
+   - Add these lines to `.gitignore`, so that logs stay out and the plan stays in:
      ```
      .polier/*
      !.polier/grundriss.md
@@ -30,12 +30,12 @@ Du klärst eine Idee, bevor gebaut wird. Am Ende stehen `.polier/grundriss.md` (
      !.polier/kolonne.md
      ```
 
-5. **Prüfen.** Führe `python3 statik.py <Projektordner>` aus dem Nachbarordner `../statik/` aus (unter Windows `python`) und behebe, was das Skript meldet.
+5. **Check.** Run `python3 statik.py <project folder>` from the neighbouring folder `../statik/` (`python` on Windows) and fix what the script reports.
 
-6. **Bestätigen lassen.** Höchstens zehn Zeilen: Ziel in einem Satz, die Abläufe, die Regeln, die Abnahmebefehle. Frag, ob gebaut werden soll. Nach dem Ja lösch als Erstes `.polier/grundriss.entwurf`, dann bau.
+6. **Get confirmation.** At most ten lines: the goal in one sentence, the flows, the rules, the acceptance commands. Ask whether to build. After the yes, first delete `.polier/grundriss.entwurf`, then build.
 
-Kein Code vor dem Ja. Kriterien später nie abschwächen, um sie grün zu bekommen: Will die Person sie ändern, ändert sich der Bauplan mit. Beispielnamen immer neutral (Max Mustermann).
+No code before the yes. Never weaken criteria later to get them green: if the person wants to change them, the plan changes too. Example names are always neutral (Jane Doe).
 
-Schreibt die Person Englisch, nimm die Vorlagen `vorlagen/grundriss.en.md` (kurze Form: `vorlagen/aenderung.en.md`) und `vorlagen/abnahme.en.yaml`.
+If the person writes German, use the templates `vorlagen/grundriss.md` (short form: `vorlagen/aenderung.md`) and `vorlagen/abnahme.yaml`.
 
-Antworte und schreib in der Sprache der Person.
+Answer and write in the person's language.

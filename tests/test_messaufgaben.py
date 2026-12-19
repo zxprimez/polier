@@ -1,9 +1,11 @@
-"""Prüft die Messaufgaben: Jede beginnt rot, und die Umfangs-Zählung erkennt die Falle."""
+"""Checks the measurement tasks: each one starts red, and the scope count recognises the trap."""
 
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+import testumgebung  # noqa: F401  the tests run without outside settings and in German
 
 MESSUNG = Path(__file__).resolve().parent.parent / "messung"
 sys.path.insert(0, str(MESSUNG))
@@ -78,7 +80,7 @@ class Messaufgaben(unittest.TestCase):
         alt = [{**lauf, "polier": False}, {**lauf, "polier": True}]
         text = messe.bericht([*alt, {**lauf, "polier": False, "variante": "hinweis"}], "haiku", 1, True)
         for name in messe.VARIANTEN.values():
-            self.assertIn(f"| {name} | 1 von 1 |", text)
+            self.assertIn(f"| {name} | 1 of 1 |", text)
 
 
 if __name__ == "__main__":

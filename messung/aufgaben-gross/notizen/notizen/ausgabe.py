@@ -1,4 +1,4 @@
-"""Formatiert Notizen für die Kommandozeile."""
+"""Formats notes for the command line."""
 
 
 def zeile(notiz: dict) -> str:

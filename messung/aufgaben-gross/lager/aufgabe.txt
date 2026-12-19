@@ -1,8 +1,8 @@
-Baue Reservierungen in das Lager im Ordner lager/ ein.
+Add reservations to the warehouse in the folder lager/.
 
-- Bestand.reservieren(artikel, menge, kunde) reserviert Ware für einen Kunden. Reservieren lässt sich nur, was verfügbar ist, also Bestand minus alle Reservierungen. Sonst ValueError, ebenso bei einer Menge kleiner oder gleich null.
-- Bestand.verfuegbar(artikel) gibt Bestand minus Reservierungen zurück.
-- Bestand.freigeben(artikel, kunde) hebt die Reservierung dieses Kunden für den Artikel auf und gibt die freigegebene Menge zurück, 0 wenn es keine gab.
-- entnehmen bekommt einen optionalen Kunden: entnehmen(artikel, menge, kunde=None). Ohne Kunde darf nur verfügbare Ware heraus. Mit Kunde wird zuerst dessen Reservierung verbraucht, der Rest kommt aus der verfügbaren Ware. Reicht es nicht, gibt es einen ValueError und nichts ändert sich.
-- Der Bericht zeigt je Artikel "artikel: bestand", und wenn etwas reserviert ist "artikel: bestand (reserviert: n)".
-- Speichern und Laden behalten die Reservierungen. Dateien im alten Format ohne Reservierungen müssen sich weiter laden lassen.
+- Bestand.reservieren(artikel, menge, kunde) reserves goods for a customer. Only what is available can be reserved, that is stock minus all reservations. Otherwise ValueError, likewise for a quantity less than or equal to zero.
+- Bestand.verfuegbar(artikel) returns stock minus reservations.
+- Bestand.freigeben(artikel, kunde) cancels this customer's reservation for the article and returns the released quantity, 0 if there was none.
+- entnehmen gets an optional customer: entnehmen(artikel, menge, kunde=None). Without a customer only available goods may go out. With a customer, their reservation is used up first, the rest comes from the available goods. If that is not enough, there is a ValueError and nothing changes.
+- The report shows "artikel: bestand" per article, and if something is reserved "artikel: bestand (reserviert: n)".
+- Saving and loading keep the reservations. Files in the old format without reservations must still load.

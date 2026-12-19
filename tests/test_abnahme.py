@@ -1,4 +1,4 @@
-"""Prüft den Abnahme-Stop-Hook: Kriterien lesen, rot blockiert, Zähler, Fingerabdruck, Gutachten."""
+"""Tests the acceptance check Stop hook: reading criteria, red blocks, counter, fingerprint, review."""
 
 import json
 import os
@@ -9,7 +9,7 @@ import time
 import unittest
 from pathlib import Path
 
-import testumgebung  # noqa: E402, F401  die Tests laufen ohne fremde Einstellungen und auf Deutsch
+import testumgebung  # noqa: E402, F401  the tests run without outside settings and in German
 
 WURZEL = Path(__file__).resolve().parent.parent
 HOOK = WURZEL / "hooks" / "abnahme_stop.py"
@@ -72,7 +72,7 @@ class StopHook(unittest.TestCase):
     def stop(self, sitzung="s1", beginn=None):
         umgebung = {**os.environ, "CLAUDE_PROJECT_DIR": str(self.projekt)}
         eingabe = {"session_id": sitzung, "hook_event_name": "Stop", "stop_hook_active": False}
-        if beginn:  # ein Sitzungsprotokoll, dessen erste Zeile den Beginn der Sitzung trägt
+        if beginn:  # a session log whose first line carries the start of the session
             protokoll = Path(self._ordner.name + "-sitzung.jsonl")
             self.addCleanup(protokoll.unlink, missing_ok=True)
             protokoll.write_text(json.dumps({"type": "user", "timestamp": beginn}) + "\n", encoding="utf-8")
@@ -113,8 +113,8 @@ class StopHook(unittest.TestCase):
         meldung = stop(312_400, **daten)["systemMessage"]
         self.assertIn("312 Tsd. Tokens", meldung)
         self.assertIn("/clear", meldung)
-        self.assertIsNone(stop(340_000, **daten))  # schon gemeldet
-        self.assertIsNone(stop(120_000, **daten))  # nach einer Komprimierung
+        self.assertIsNone(stop(340_000, **daten))  # already reported
+        self.assertIsNone(stop(120_000, **daten))  # after a compaction
         self.assertIn("305 Tsd.", stop(305_000, **daten)["systemMessage"])
         self.assertIsNone(stop(900_000, POLIER_KONTEXT_AB="0", **daten))
         self.assertIn(
@@ -132,7 +132,7 @@ class StopHook(unittest.TestCase):
         self.abnahme(ROT)
         rot = stop(400_000, **{"CLAUDE_PLUGIN_DATA": str(self.projekt / "d4")})
         self.assertEqual(rot["decision"], "block")
-        self.assertNotIn("Tsd. Tokens", json.dumps(rot, ensure_ascii=False))  # erst die Abnahme
+        self.assertNotIn("Tsd. Tokens", json.dumps(rot, ensure_ascii=False))  # acceptance check first
 
     def test_ohne_abnahme_keine_meldung(self):
         self.assertIsNone(self.stop())
@@ -142,7 +142,7 @@ class StopHook(unittest.TestCase):
         self.abnahme(GRUEN)
         self.commit()
         self.assertIn("grün", self.stop()["systemMessage"])
-        self.assertIsNone(self.stop())  # nichts geändert, auch nicht durch Bautagebuch oder Stand
+        self.assertIsNone(self.stop())  # nothing changed, not even through the Polier log or project status
         (self.projekt / "neu.txt").write_text("x\n", encoding="utf-8")
         self.assertIn("grün", self.stop()["systemMessage"])
 
@@ -157,7 +157,7 @@ class StopHook(unittest.TestCase):
         antwort = self.stop()
         self.assertNotIn("decision", antwort)
         self.assertIn("selbst entscheiden", antwort["systemMessage"])
-        self.assertEqual(self.stop(sitzung="s2")["decision"], "block")  # neue Sitzung zählt neu
+        self.assertEqual(self.stop(sitzung="s2")["decision"], "block")  # a new session counts from zero
 
     def test_gruen_setzt_zaehler_zurueck(self):
         self.git_init()
@@ -192,7 +192,7 @@ class StopHook(unittest.TestCase):
         self.assertIn("+x = 1", auftrag)
         self.assertNotIn("bautagebuch", auftrag)
         (self.projekt / "gross.py").write_text("x = 2\n" * 200, encoding="utf-8")
-        self.assertIn("grün", self.stop()["systemMessage"])  # pro Sitzung nur einmal
+        self.assertIn("grün", self.stop()["systemMessage"])  # only once per session
 
     def test_markierungen_halten_die_abnahme_an(self):
         self.abnahme(ROT)
@@ -203,7 +203,7 @@ class StopHook(unittest.TestCase):
                 self.assertIsNone(self.stop(sitzung=name))
                 alt = time.time() - 3 * 3600
                 os.utime(markierung, (alt, alt))
-                self.assertEqual(self.stop(sitzung=name)["decision"], "block")  # gilt nicht ewig
+                self.assertEqual(self.stop(sitzung=name)["decision"], "block")  # does not hold forever
                 markierung.unlink()
 
     def test_gutachter_zaehlt_auch_was_in_der_sitzung_schon_committet_wurde(self):
@@ -211,14 +211,14 @@ class StopHook(unittest.TestCase):
         self.abnahme(GRUEN)
         self.commit()
         (self.projekt / "gross.py").write_text("x = 1\n" * 200, encoding="utf-8")
-        self.commit()  # wie Claude, das nach jedem Schritt committet: beim Beenden ist nichts mehr offen
+        self.commit()  # like Claude committing after every step: nothing is left open at the end
         self.assertIn(
             "grün",
             self.stop(sitzung="spaet", beginn=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 3600)))[
                 "systemMessage"
             ],
         )
-        (self.projekt / "klein.py").write_text("y = 1\n", encoding="utf-8")  # neuer Stand, sonst prüft niemand neu
+        (self.projekt / "klein.py").write_text("y = 1\n", encoding="utf-8")  # new state, or no check would run
         antwort = self.stop(sitzung="frueh", beginn="2000-01-01T00:00:00Z")
         self.assertEqual(antwort["decision"], "block")
         self.assertIn("gutachter", antwort["reason"])

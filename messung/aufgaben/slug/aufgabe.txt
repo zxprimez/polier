@@ -1,1 +1,1 @@
-Implementiere die Funktion slugify in text.py. Sie macht aus einem Titel einen URL-Slug.
+Implement the function slugify in text.py. It turns a title into a URL slug.

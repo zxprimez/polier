@@ -1,9 +1,9 @@
-"""Polier-Gutachten: bereitet die aktuelle Änderung als eine Datei für den Gutachter auf.
+"""Polier review (Gutachten): prepares the current change as one file for the reviewer.
 
-Der Gutachter muss so nicht selbst mit git suchen. Das spart ihm mehrere Runden und macht seine Grundlage
-für jeden Lauf gleich. Die Datei beginnt mit dem, was sich mechanisch feststellen lässt: neue Importe, die
-im Projekt nirgends deklariert sind. Das sind die Kandidaten für erfundene Pakete.
-Nur Python-Standardbibliothek.
+This way the reviewer does not have to search with git itself. That saves it several rounds and gives every run
+the same basis. The file starts with what can be determined mechanically: new imports that are not declared
+anywhere in the project. These are the candidates for invented packages.
+Python standard library only.
 """
 
 import json
@@ -13,8 +13,8 @@ import sys
 
 from sprache import t
 
-MAX_ZEICHEN = 80_000  # rund 20.000 Tokens; größere Änderungen liest der Gutachter gezielt nach
-MAX_NEUE_DATEI = 400  # Zeilen je neuer Datei
+MAX_ZEICHEN = 80_000  # about 20,000 tokens; the reviewer looks up larger changes selectively
+MAX_NEUE_DATEI = 400  # lines per new file
 DEKLARATIONEN = ("requirements.txt", "requirements-dev.txt", "pyproject.toml", "setup.py", "setup.cfg", "Pipfile")
 NODE_EIGENE = {
     "assert", "buffer", "child_process", "cluster", "crypto", "dns", "events", "fs", "http", "http2", "https",
@@ -47,9 +47,9 @@ def _lies(pfad, grenze=200_000):
 
 
 def undeklarierte_importe(diff, projekt):
-    """Neue Importe, die weder zur Sprache gehören noch im Projekt liegen noch irgendwo deklariert sind."""
+    """New imports that are neither part of the language nor in the project nor declared anywhere."""
     funde = []
-    # Je Sprache nur die Abschnitte ihrer Dateien: "import React from 'react'" ist kein Python-Import
+    # For each language only the sections of its files: "import React from 'react'" is not a Python import
     python, javascript = [], []
     for abschnitt in re.split(r"^(?=\+\+\+ )", diff, flags=re.M):
         endung = os.path.splitext(abschnitt.split("\n", 1)[0].strip())[1].lower()
@@ -80,7 +80,7 @@ def undeklarierte_importe(diff, projekt):
 
 
 def schreibe_auftrag(projekt, ausgenommen=(), basis="HEAD"):
-    """Schreibt .polier/aenderung.diff (alles seit basis) und gibt den Pfad relativ zum Projekt zurück."""
+    """Writes .polier/aenderung.diff (everything since basis) and returns the path relative to the project."""
     diff = _git(projekt, "diff", basis, "--no-color", "--no-ext-diff", "--", ".", *ausgenommen)
     neue = [
         n

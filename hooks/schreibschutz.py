@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
-"""Polier-Schreibschutz: fragt nach, bevor Claude heikle Dateien mit Edit oder Write verändert.
+"""Polier write guard: asks before Claude changes sensitive files with Edit or Write.
 
-PreToolUse-Hook für Edit, Write, MultiEdit und NotebookEdit. Fünf Regeln, alle fragen nur nach:
-- Geheimnisse: .env und Schlüsseldateien
-- Abnahme:     committete .polier/abnahme.yaml und umfang.txt, damit Kriterien und Umfang nicht still weicher werden
-- Migration:   bereits committete Migrationsdateien, denn die laufen woanders vielleicht schon
-- Umfang:      Dateien im Projekt, die nicht zu den Mustern in .polier/umfang.txt passen. Ohne die Datei ist die
-               Regel aus. Sie hält Arbeit auf, die der Bauplan nicht vorsieht.
-- Prüfungen:   eine Änderung, die einen Test überspringen lässt (skip, xfail, only) oder eine Prüfung der CI
-               aufweicht (continue-on-error, || true). Der schnellste Weg zu Grün ist sonst, nicht zu prüfen.
-               Weniger Assertions und neue noqa-Kommentare fragt die Regel bewusst nicht ab: In der eigenen
-               Historie (11.448 Edits) waren das 40 Fälle und fast alle gewöhnliches Umbauen.
+PreToolUse hook for Edit, Write, MultiEdit and NotebookEdit. These rules only ask, they never block:
+- Geheimnisse (secrets):  .env and key files
+- Abnahme (acceptance):   committed .polier/abnahme.yaml and umfang.txt, so that criteria and scope are not
+                          quietly weakened
+- Migration:              migration files that are already committed, because they may already have run elsewhere
+- Umfang (scope):         files in the project that match no pattern in .polier/umfang.txt. Without that file the
+                          rule is off. It stops work that the plan does not include.
+- Prüfungen (checks):     a change that skips a test (skip, xfail, only) or weakens a CI check
+                          (continue-on-error, || true). Otherwise the fastest way to green is not to check.
+                          The rule deliberately does not ask about fewer assertions and new noqa comments: in the
+                          author's own history (11,448 edits) that was 40 cases, almost all ordinary refactoring.
+- Schalter (settings):    a change to Polier settings in a Claude Code settings.json
 
-Schreibt Claude dieselben Dateien per Shell (echo > .env), greift dieser Hook nicht.
-Nur Python-Standardbibliothek.
+If Claude writes the same files through the shell (echo > .env), this hook does not apply.
+Python standard library only.
 """
 
 import json
@@ -43,7 +45,7 @@ EINSTELLUNGEN = re.compile(r"(^|/)\.claude/settings(\.local)?\.json$", re.I)
 SCHALTER = re.compile(r'"(POLIER_\w+)"\s*:\s*("[^"]*"|[^\s,}]+)')
 
 
-# Die deutschen Namen stehen im Bautagebuch, die englischen nur in der Rückfrage
+# The German names go into the Polier log, the English ones only into the question
 REGEL_EN = {
     "Geheimnisse": "secrets",
     "Abnahme": "acceptance",
@@ -55,14 +57,14 @@ REGEL_EN = {
 
 
 def pruefe(pfad):
-    """Gibt (regel, grund) zurück, wenn das Schreiben nach pfad eine Rückfrage braucht."""
+    """Returns (regel, grund) if writing to pfad needs a question."""
     name = pfad.replace("\\", "/")
     kurz = name.rsplit("/", 1)[-1].lower()
-    # klein verglichen: Windows und macOS öffnen .polier/Abnahme.yaml als dieselbe Datei
+    # compared in lower case: Windows and macOS open .polier/Abnahme.yaml as the same file
     abnahme = name.lower().endswith((".polier/abnahme.yaml", ".polier/umfang.txt"))
     migration = MIGRATION.search(name)
     if not (abnahme or migration or kurz.startswith((".env", "id_", ".netrc", ".pypirc")) or SCHLUESSEL.search(kurz)):
-        return None  # der Normalfall: sofort fertig, ohne die Schranken oder git zu laden
+        return None  # the normal case: done at once, without loading the gates or git
     from schranke_geheimnisse import heikle_datei
 
     art = heikle_datei(name)
@@ -75,7 +77,7 @@ def pruefe(pfad):
         return None
     from befehl import versioniert_und_unveraendert
 
-    if abnahme:  # git vergleicht genau: die Datei unter ihrem echten, kleingeschriebenen Namen nachschlagen
+    if abnahme:  # git compares exactly: look the file up under its real, lower-case name
         kopf, datei = os.path.split(pfad)
         pfad = os.path.join(os.path.dirname(kopf), ".polier", datei.lower())
     if not versioniert_und_unveraendert(pfad):
@@ -93,27 +95,27 @@ def pruefe(pfad):
 
 
 def umfangsmuster(projekt):
-    """Die Muster aus .polier/umfang.txt, leer ohne die Datei."""
+    """The patterns from .polier/umfang.txt, empty without the file."""
     try:
         with open(os.path.join(projekt, ".polier", "umfang.txt"), encoding="utf-8") as f:
             zeilen = [z.strip() for z in f]
     except OSError:
         return []
-    # ./src und /README.md meinen wie in .gitignore den Pfad ab dem Projektordner
+    # as in .gitignore, ./src and /README.md mean the path from the project folder
     return [re.sub(r"^\.?/", "", z) for z in zeilen if z and not z.startswith("#")]
 
 
 def ausserhalb_umfang(pfad, projekt):
-    """Gibt (regel, grund) zurück, wenn pfad im Projekt liegt, aber zu keinem Muster aus .polier/umfang.txt passt.
+    """Returns (regel, grund) if pfad is in the project but matches no pattern from .polier/umfang.txt.
 
-    Muster wie in .gitignore, eines je Zeile: src/**, tests/, *.md, README.md. Dateien außerhalb des Projekts und
-    alles unter .polier/ sind nicht Sache dieser Regel.
+    Patterns as in .gitignore, one per line: src/**, tests/, *.md, README.md. Files outside the project and
+    everything under .polier/ are not covered by this rule.
     """
     muster = umfangsmuster(projekt)
     try:
         rel = os.path.relpath(pfad, projekt).replace("\\", "/")
     except ValueError:
-        return None  # die Datei liegt auf einem anderen Laufwerk
+        return None  # the file is on another drive
     if not muster or rel.startswith(("../", ".polier/")):
         return None
     from fnmatch import fnmatch
@@ -129,13 +131,13 @@ def ausserhalb_umfang(pfad, projekt):
 
 
 def _alt_und_neu(pfad, eingabe):
-    """Alter und neuer Text der Änderung: bei Write die ganze Datei, sonst nur die ersetzten Stellen."""
+    """Old and new text of the change: the whole file for Write, otherwise only the replaced parts."""
     if isinstance(eingabe.get("content"), str):
         try:
             with open(pfad, encoding="utf-8", errors="replace") as f:
                 alt = f.read(MAX_DATEI)
         except OSError:
-            alt = ""  # die Datei ist neu
+            alt = ""  # the file is new
         return alt, eingabe["content"]
     paare = eingabe["edits"] if isinstance(eingabe.get("edits"), list) else [eingabe]
     paare = [p for p in paare if isinstance(p, dict)]
@@ -143,11 +145,11 @@ def _alt_und_neu(pfad, eingabe):
 
 
 def weniger_pruefung(pfad, eingabe):
-    """Gibt (regel, grund) zurück, wenn die Änderung einen Test überspringt oder eine Prüfung der CI aufweicht."""
+    """Returns (regel, grund) if the change skips a test or weakens a CI check."""
     name = pfad.replace("\\", "/")
     muster = UEBERSPRINGT if TESTDATEI.search(name) else DARF_SCHEITERN if PRUEFKONFIG.search(name) else None
     if muster is None:
-        return None  # der Normalfall: weder Test noch Prüfkonfiguration
+        return None  # the normal case: neither a test nor a check configuration
     alt, neu = _alt_und_neu(pfad, eingabe)
     if len(muster.findall(neu)) <= len(muster.findall(alt)):
         return None
@@ -166,22 +168,22 @@ def weniger_pruefung(pfad, eingabe):
 
 
 def polier_schalter(pfad, eingabe):
-    """Gibt (regel, grund) zurück, wenn die Änderung Polier-Schalter in den Einstellungen von Claude Code umstellt.
+    """Returns (regel, grund) if the change alters Polier settings in the Claude Code settings.
 
-    Die Einrichtung trägt lockernde Schalter nur im Terminal ein. Ohne diese Regel könnte Claude dieselbe Zeile
-    einfach selbst in die settings.json des Projekts schreiben, und in der nächsten Sitzung wäre Polier still.
-    shortcut: gilt für Edit und Write, nicht für die Shell und nicht für CLAUDE_CONFIG_DIR an anderem Ort.
+    The setup writes loosening settings only in a terminal. Without this rule Claude could simply write the same
+    line into the project's settings.json itself, and Polier would be silent in the next session.
+    shortcut: covers Edit and Write, not the shell and not a CLAUDE_CONFIG_DIR in another place.
     """
     if not EINSTELLUNGEN.search(pfad.replace("\\", "/")):
-        return None  # der Normalfall
+        return None  # the normal case
     try:
         with open(pfad, encoding="utf-8", errors="replace") as f:
             alt = f.read(MAX_DATEI)
     except OSError:
-        alt = ""  # die Datei ist neu
+        alt = ""  # the file is new
     if isinstance(eingabe.get("content"), str):
         neu = eingabe["content"]
-    else:  # die Ersetzungen auf die ganze Datei anwenden: Ein Edit kann auch nur den Wert tauschen
+    else:  # apply the replacements to the whole file: an edit may change only the value
         neu = alt
         for paar in eingabe["edits"] if isinstance(eingabe.get("edits"), list) else [eingabe]:
             if isinstance(paar, dict) and paar.get("old_string"):
@@ -245,7 +247,7 @@ def main():
             ),
         }
     }
-    print(json.dumps(antwort))  # ASCII-JSON, egal welche Konsole
+    print(json.dumps(antwort))  # ASCII JSON, whatever the console
     sys.exit(0)
 
 

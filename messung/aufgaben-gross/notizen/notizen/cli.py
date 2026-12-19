@@ -1,4 +1,4 @@
-"""Kommandozeile: python -m notizen.cli <datei> liste"""
+"""Command line: python -m notizen.cli <datei> liste"""
 
 import argparse
 import sys

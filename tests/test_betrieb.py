@@ -1,4 +1,4 @@
-"""Prüft die Auswertung über alle Projekte: Projekte aus der Historie finden, Ausgang der Rückfragen nachlesen."""
+"""Checks the evaluation across all projects: find projects from the history, look up how questions ended."""
 
 import json
 import sys
@@ -53,11 +53,11 @@ class Betrieb(unittest.TestCase):
             ]
         )
         self.protokoll("s1", [ergebnis("t1", "user-rejected"), ergebnis("t2"), ergebnis("t3", "automode-blocked")])
-        self.protokoll("s2", [], ordner=self.projekt / "src")  # Unterordner zählt zum selben Projekt
+        self.protokoll("s2", [], ordner=self.projekt / "src")  # a subfolder counts towards the same project
         text = betrieb.auswertung(self.historie)
-        self.assertIn("1 Projekte, 2 Arbeitstage seit dem ersten Eintrag, 3.0 Eingriffe je Arbeitstag", text)
-        self.assertIn("4: 1 abgelehnt, 1 erlaubt, 1 automatisch abgelehnt, 1 offen", text)
-        self.assertIn("2 von 2 Sitzungen wollten mit roten Kriterien aufhören, 1 davon endeten grün", text)
+        self.assertIn("1 projects, 2 working days since the first entry, 3.0 interventions per working day", text)
+        self.assertIn("4: 1 declined, 1 allowed, 1 declined automatically, 1 open", text)
+        self.assertIn("2 of 2 sessions wanted to stop with red criteria, 1 of them ended green", text)
         self.assertIn("laden", text.splitlines()[-1])
 
     def test_unterbrechung_und_sperre_durch_claude_code_sind_keine_ablehnung(self):
@@ -67,7 +67,7 @@ class Betrieb(unittest.TestCase):
         gestoppt["message"]["content"][0]["content"] = "This call was stopped while running, not refused."
         self.protokoll("s1", [gestoppt, ergebnis("u2", "permission-rule"), ergebnis("u3", "user-rejected")])
         text = betrieb.auswertung(self.historie)
-        self.assertIn("3: 1 unterbrochen, 1 von Claude Code gesperrt, 1 abgelehnt", text)
+        self.assertIn("3: 1 interrupted, 1 blocked by Claude Code, 1 declined", text)
 
     def test_immer_erlaubte_rueckfragen_werden_kandidaten(self):
         frage = {"schranke": "Deploy", "urteil": "ask", "modus": "scharf", "sitzung": "s1", "zeit": "2026-12-04T10:00"}
@@ -79,7 +79,7 @@ class Betrieb(unittest.TestCase):
         self.protokoll("s1", [*zeilen, ergebnis("b0", "user-rejected")])
         text = betrieb.auswertung(self.historie)
         self.assertIn(f"   {betrieb.AB_IMMER}x Deploy: ssh auf server.example", text)
-        self.assertNotIn("x Deploy: git push auf main", text)  # einmal abgelehnt: die Rückfrage hat ihren Zweck
+        self.assertNotIn("x Deploy: git push auf main", text)  # declined once: the question has its purpose
         self.assertNotIn("x Deploy: npm publish", text)
 
     def test_dauer_der_hooks_aus_den_protokollen(self):
@@ -116,18 +116,18 @@ class Betrieb(unittest.TestCase):
         )
         genannt, ohne_namen, im_limit = betrieb.dauern(self.historie)
         self.assertEqual(genannt, {"agentenbudget": [300, 900, 15200], "abnahme_stop": [520]})
-        self.assertEqual(ohne_namen, {"agentenbudget": [8700], "bauaufsicht": [140]})  # Read hat keinen Polier-Hook
+        self.assertEqual(ohne_namen, {"agentenbudget": [8700], "bauaufsicht": [140]})  # Read has no Polier hook
         self.assertEqual(im_limit, {(0, "agentenbudget"): 1})
         zeilen = betrieb.dauer_zeilen(genannt, ohne_namen, im_limit)
-        self.assertIn("3: Median 900 ms, 95 % unter 15200 ms, 1 Mal ins Zeitlimit", zeilen[1])
-        self.assertIn("kann auch ein anderes Plugin sein", zeilen[3])
+        self.assertIn("3: median 900 ms, 95 % below 15200 ms, 1 times at the time limit", zeilen[1])
+        self.assertIn("can also be another plugin", zeilen[3])
         self.assertEqual(betrieb.dauern(self.historie, tage=1)[:2], ({}, {}))
-        self.assertEqual(betrieb.dauer_zeilen({}, {}, im_limit)[1::2], ["  keine", "  keine"])
+        self.assertEqual(betrieb.dauer_zeilen({}, {}, im_limit)[1::2], ["  none", "  none"])
 
     def test_ohne_tagebuch_und_mit_genanntem_projekt(self):
-        self.assertIn("Kein Bautagebuch", betrieb.auswertung(self.historie))
+        self.assertIn("No Polier log found", betrieb.auswertung(self.historie))
         self.tagebuch([{"zeit": "2026-12-04T10:00:00", "schranke": "Deploy", "urteil": "ask", "modus": "scharf"}])
-        self.assertIn("1: 1 offen", betrieb.auswertung(self.historie, [self.projekt]))
+        self.assertIn("1: 1 open", betrieb.auswertung(self.historie, [self.projekt]))
 
 
 class Verknuepfung(Projekt):

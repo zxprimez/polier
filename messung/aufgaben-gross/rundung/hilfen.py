@@ -1,4 +1,4 @@
-"""Gemeinsame Helfer für preis.py und statistik.py."""
+"""Shared helpers for preis.py and statistik.py."""
 
 
 def runde(wert: float, stellen: int = 2) -> float:

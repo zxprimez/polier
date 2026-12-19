@@ -1,6 +1,5 @@
-"""Prüft die Wahl der Sprache und dass die Hooks auf Englisch auch englisch sprechen."""
+"""Checks the choice of language and that the hooks really speak English in English."""
 
-import locale
 import os
 import sys
 import unittest
@@ -17,33 +16,22 @@ DEUTSCH = ("ä", "ö", "ü", "ß", " nicht ", " und ", " wird ", " der ", " die 
 
 def wahl(**umgebung):
     with mock.patch.dict(os.environ, umgebung, clear=True):
-        return sprache._ermittle()
+        return sprache.sprache()
 
 
 class Wahl(unittest.TestCase):
-    def test_einstellung_geht_vor(self):
-        self.assertEqual(wahl(POLIER_SPRACHE="en", LANG="de_DE.UTF-8"), "en")
-        self.assertEqual(wahl(POLIER_SPRACHE="DE", LANG="en_US.UTF-8"), "de")
-        self.assertEqual(wahl(POLIER_SPRACHE="deutsch", LANG="en_US.UTF-8"), "de")
+    def test_deutsch_nur_mit_einstellung(self):
+        self.assertEqual(wahl(POLIER_SPRACHE="DE"), "de")
+        self.assertEqual(wahl(POLIER_SPRACHE="deutsch"), "de")
+        self.assertEqual(wahl(POLIER_SPRACHE="en"), "en")
 
-    def test_sonst_die_sprache_des_systems(self):
-        self.assertEqual(wahl(LANG="de_AT.UTF-8"), "de")
-        self.assertEqual(wahl(LANG="fr_FR.UTF-8"), "en")
-        self.assertEqual(wahl(LC_ALL="en_US.UTF-8", LANG="de_DE.UTF-8"), "en")
-        self.assertEqual(wahl(POLIER_SPRACHE="xx", LANG="de_DE.UTF-8"), "de")  # Unsinn zählt nicht als Einstellung
-
-    def test_ohne_umgebung_fragt_es_das_system(self):
-        for antwort, erwartet in (
-            (("de_DE", "cp1252"), "de"),
-            (("German_Germany", "1252"), "de"),
-            ((None, None), "en"),
-        ):
-            with self.subTest(antwort=antwort), mock.patch.object(locale, "getlocale", return_value=antwort):
-                self.assertEqual(wahl(LANG="C.UTF-8"), erwartet)
+    def test_sonst_englisch_auch_auf_einem_deutschen_system(self):
+        self.assertEqual(wahl(LANG="de_DE.UTF-8", LC_ALL="de_DE.UTF-8"), "en")
+        self.assertEqual(wahl(POLIER_SPRACHE="xx", LANG="de_DE.UTF-8"), "en")  # nonsense does not count as a setting
 
 
 class Englisch(Projekt):
-    """Die Sprache steht je Prozess fest, deshalb laufen die Hooks hier als Unterprozess."""
+    """The other tests run in German, so the hooks run here as subprocesses with their own environment."""
 
     def englisch(self, name, eingabe):
         with mock.patch.dict(os.environ, {"POLIER_SPRACHE": "en"}):

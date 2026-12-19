@@ -1,4 +1,4 @@
-"""Prüft die Einrichtung: Übersicht, Vorschau, Schreiben mit Sicherung und die Sperre für lockernde Schalter."""
+"""Tests the setup: overview, preview, writing with a backup and the block on loosening settings."""
 
 import json
 import os
@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import testumgebung  # noqa: E402, F401  die Tests laufen ohne fremde Einstellungen und auf Deutsch
+import testumgebung  # noqa: E402, F401  the tests run without outside settings and in German
 
 WURZEL = Path(__file__).resolve().parent.parent
 SKRIPT = WURZEL / "skills" / "einrichtung" / "einrichtung.py"
@@ -43,21 +43,20 @@ class Einrichtung(unittest.TestCase):
     def sicherungen(self):
         return list(self.datei.parent.glob("settings.json.*.polier.bak"))
 
-    def test_liste_deckt_sich_mit_hooks_und_beiden_readmes(self):
+    def test_liste_deckt_sich_mit_hooks_und_readme(self):
         in_hooks = set()
         for datei in (WURZEL / "hooks").glob("*.py"):
             in_hooks |= set(re.findall(r"POLIER_[A-Z_]+", datei.read_text(encoding="utf-8")))
         self.assertEqual(set(einrichtung.NAMEN), in_hooks)
-        for readme in ("README.md", "README.en.md"):
-            text = (WURZEL / readme).read_text(encoding="utf-8")
-            for name in einrichtung.NAMEN:
-                self.assertIn(f"| `{name}` |", text, readme)
+        text = (WURZEL / "README.md").read_text(encoding="utf-8")
+        for name in einrichtung.NAMEN:
+            self.assertIn(f"| `{name}` |", text)
 
     def test_uebersicht_zeigt_datei_und_wirkenden_wert(self):
         self.datei.write_text(json.dumps({"env": {"POLIER_MODUS": "schatten"}}), encoding="utf-8")
         code, ausgabe = self.lauf(POLIER_HANDWERKER="an")
         self.assertEqual(code, 0)
-        self.assertRegex(ausgabe, r"\* POLIER_MODUS +schatten +– +scharf")  # steht in der Datei, wirkt noch nicht
+        self.assertRegex(ausgabe, r"\* POLIER_MODUS +schatten +– +scharf")  # is in the file, not in effect yet
         self.assertRegex(ausgabe, r"  POLIER_HANDWERKER +– +an +aus")
         self.assertNotIn("GEHEIM", self.lauf()[1])
         self.assertIn("Polier settings in", self.lauf(POLIER_SPRACHE="en")[1])
@@ -81,8 +80,8 @@ class Einrichtung(unittest.TestCase):
             "env": {"POLIER_HANDWERKER": "an", "POLIER_SUBAGENTEN_MODELL": "sonnet", "ANDERES": "<<GEHEIM>>"},
         }
         self.assertEqual(self.inhalt(), soll)
-        self.assertEqual(list(self.inhalt()), list(VORHER))  # die Reihenfolge der Schlüssel bleibt
-        self.assertIn('\n    "hooks"', self.datei.read_text(encoding="utf-8"))  # die Einrückung auch
+        self.assertEqual(list(self.inhalt()), list(VORHER))  # the order of the keys stays
+        self.assertIn('\n    "hooks"', self.datei.read_text(encoding="utf-8"))  # so does the indentation
         self.assertEqual([s.read_bytes() for s in self.sicherungen()], [vorher])
         self.assertNotIn("GEHEIM", ausgabe)
         self.assertEqual(self.lauf("POLIER_HANDWERKER=an", "--schreiben")[1].strip()[:17], "Nichts zu ändern:")
@@ -94,7 +93,7 @@ class Einrichtung(unittest.TestCase):
         self.datei = Path(self.tmp.name) / "neu" / "settings.json"
         self.assertEqual(self.lauf("POLIER_SPRACHE=en", "--schreiben")[0], 0)
         self.assertEqual(self.inhalt(), {"env": {"POLIER_SPRACHE": "en"}})
-        self.assertEqual(self.sicherungen(), [])  # es gab nichts zu sichern
+        self.assertEqual(self.sicherungen(), [])  # there was nothing to back up
         self.assertEqual(self.lauf("POLIER_SPRACHE=", "--schreiben")[0], 0)
         self.assertEqual(self.inhalt(), {})
 
@@ -120,12 +119,12 @@ class Einrichtung(unittest.TestCase):
     def test_lockernde_schalter_schreibt_nur_ein_mensch_im_terminal(self):
         vorher = self.datei.read_bytes()
         for angabe in ("POLIER_MODUS=schatten", "POLIER_FREIGEGEBEN=gh release create", "POLIER_GUTACHTER_AB=0"):
-            code, ausgabe = self.lauf(angabe, "--schreiben")  # der Testlauf hat wie das Modell kein Terminal
+            code, ausgabe = self.lauf(angabe, "--schreiben")  # like the model, the test run has no terminal
             self.assertEqual((code, self.datei.read_bytes()), (2, vorher), angabe)
             self.assertIn("lockert eine Prüfung", ausgabe)
             self.assertIn("selbst im Terminal", ausgabe)
-        self.assertEqual(self.lauf("POLIER_MODUS=schatten")[0], 0)  # die Vorschau geht immer
-        # Strenger stellen und zurück auf den Standard geht ohne Rückfrage
+        self.assertEqual(self.lauf("POLIER_MODUS=schatten")[0], 0)  # the preview always works
+        # Making it stricter and going back to the default works without a prompt
         self.assertEqual(self.lauf("POLIER_BELEGE=sperren", "POLIER_GUTACHTER_AB=100", "--schreiben")[0], 0)
         self.datei.write_text(json.dumps({"env": {"POLIER_MODUS": "schatten"}}), encoding="utf-8")
         self.assertEqual(self.lauf("POLIER_MODUS=", "--schreiben")[0], 0)

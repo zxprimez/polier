@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Polier-Sitzungsstart: sagt Claude, dass es einen Bauplan gibt, wo das Projekt steht und was es schon gibt.
+"""Polier session start: tells Claude that there is a plan, where the project stands and what already exists.
 
-SessionStart- und SubagentStart-Hook. Der Hinweis auf den Bauplan kostet rund 50 Tokens und kommt nur mit
-.polier/grundriss.md. Der Stand aus stand.py kostet höchstens rund 400 Tokens und kommt nur, wenn Notizen mit einem
-Stand da sind (POLIER_STAND=aus schaltet ihn ab). Der Lageplan aus lageplan.py kostet ebenfalls höchstens rund
-400 Tokens und kommt nur in Projekten, deren Quelldateien in seine Grenze passen (POLIER_LAGEPLAN=aus schaltet ihn
-ab). Dafür muss Claude Bauplan, Notizen und Aufbau nicht selbst suchen und lesen, auch nicht nach einer
-Komprimierung des Gesprächs.
+SessionStart and SubagentStart hook. The note about the plan costs about 50 tokens and only appears with
+.polier/grundriss.md. The project status from stand.py costs at most about 400 tokens and only appears if there are
+notes with a status (POLIER_STAND=aus turns it off). The code map from lageplan.py also costs at most about
+400 tokens and only appears in projects whose source files fit its limit (POLIER_LAGEPLAN=aus turns it off).
+In return, Claude does not have to find and read plan, notes and structure itself, not even after the
+conversation has been compacted.
 
-Subagenten beginnen ohne all das und erkunden das Projekt jedes Mal neu. Sie bekommen deshalb Umfang, Stand und
-Lageplan beim Start mit (POLIER_SUBAGENTEN=aus schaltet das ab). Der Gutachter bleibt ausgenommen: Er soll die
-Änderung kalt prüfen.
-Nur Python-Standardbibliothek.
+Subagents start without any of this and explore the project anew every time. So they get scope, project status and
+code map at the start (POLIER_SUBAGENTEN=aus turns that off). The reviewer is excluded: it should check the change
+cold.
+Python standard library only.
 """
 
 import json
@@ -26,7 +26,7 @@ def an(name):
 
 
 def kontext(projekt):
-    """Stand und Lageplan, je nach Einstellung."""
+    """Project status and code map, depending on the settings."""
     teile = []
     if an("POLIER_STAND"):
         from stand import stand
@@ -40,7 +40,7 @@ def kontext(projekt):
 
 
 def modellwahl():
-    """Sagt der Sitzung, dass ihre Subagenten nicht mehr ihr Modell erben: Sonst wählt sie das teure nie bewusst."""
+    """Tells the session that subagents no longer inherit its model: otherwise it never picks the expensive one."""
     from agentenbudget import STUFEN
 
     wunsch = os.environ.get("POLIER_SUBAGENTEN_MODELL", "").lower()
@@ -62,7 +62,7 @@ def bauplan(projekt):
     ordner = os.path.join(projekt, ".polier")
     if not os.path.isfile(os.path.join(ordner, "grundriss.md")):
         return None
-    from abnahme_stop import Unlesbar, lies_kriterien  # erst hier: ohne Bauplan ist der Hook sofort fertig
+    from abnahme_stop import Unlesbar, lies_kriterien  # only here: without a plan the hook is done at once
 
     text = t(
         "Hinweis von Polier: Für dieses Projekt gibt es einen Bauplan in .polier/grundriss.md.",
@@ -88,7 +88,7 @@ def bauplan(projekt):
 
 
 def fuer_subagent(projekt, art=""):
-    """Was ein Subagent beim Start bekommt. Er sieht weder den Sitzungsstart noch CLAUDE.md-Hinweise der Sitzung."""
+    """What a subagent gets at the start. It sees neither the session start nor the session's CLAUDE.md notes."""
     if not an("POLIER_SUBAGENTEN") or str(art).rsplit(":", 1)[-1] == "gutachter":
         return None
     from schreibschutz import umfangsmuster
@@ -107,7 +107,7 @@ def fuer_subagent(projekt, art=""):
     teile = [x for x in [umfang, *kontext(projekt)] if x]
     if not teile:
         return None
-    # Der Stand nennt offene Punkte des Projekts: Ohne diesen Satz könnte ein Subagent sie für seinen Auftrag halten
+    # The status lists open items of the project: without this sentence a subagent could take them for its task
     kopf = t(
         "Hinweis von Polier, nur zur Einordnung des Projekts. Dein Auftrag bleibt der aus der Anweisung.",
         "Note from Polier, only to orient you in the project. Your brief remains the one from the instruction.",
@@ -121,7 +121,7 @@ def main():
         projekt = os.environ.get("CLAUDE_PROJECT_DIR") or daten.get("cwd") or os.getcwd()
         ereignis = "SubagentStart" if daten.get("hook_event_name") == "SubagentStart" else "SessionStart"
     except (ValueError, AttributeError):
-        sys.exit(0)  # ein Hinweis ist kein Grund, die Sitzung aufzuhalten
+        sys.exit(0)  # a note is no reason to hold up the session
     text = fuer_subagent(projekt, daten.get("agent_type")) if ereignis == "SubagentStart" else hinweis(projekt)
     if text:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": ereignis, "additionalContext": text}}))

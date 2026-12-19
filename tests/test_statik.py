@@ -1,4 +1,4 @@
-"""Prüft die mechanische Statik-Prüfung von Grundriss und Abnahme."""
+"""Tests the mechanical structural check of plan and acceptance check."""
 
 import os
 import subprocess
@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import testumgebung  # noqa: E402, F401  die Tests laufen ohne fremde Einstellungen und auf Deutsch
+import testumgebung  # noqa: E402, F401  the tests run without outside settings and in German
 
 WURZEL = Path(__file__).resolve().parent.parent
 STATIK = WURZEL / "skills" / "statik" / "statik.py"

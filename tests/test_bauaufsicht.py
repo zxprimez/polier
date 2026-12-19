@@ -1,16 +1,16 @@
-"""Schickt jeden Fall aus tests/faelle_*.jsonl durch die Bauaufsicht und vergleicht das Urteil.
+"""Sends every case from tests/faelle_*.jsonl through the command guard and compares the verdict.
 
-Ein Fall ist eine JSON-Zeile:
-  befehl     der Befehl, den Claude ausführen will
-  urteil     deny, ask oder allow
-  tool       optional, Bash (Standard) oder PowerShell
-  dateien    optional, {Pfad: Inhalt}, die vorher im Arbeitsordner angelegt werden
-  git        optional: init (nur git init), gestaged (git add -A) oder committet (add + commit)
-  aenderungen optional, {Pfad: Inhalt}, die nach dem git-Schritt geschrieben werden
-  szene      optional: "repo" oder "sauber", siehe baue_szene()
+A case is one line of JSON:
+  befehl     the command Claude wants to run
+  urteil     deny, ask or allow
+  tool       optional, Bash (default) or PowerShell
+  dateien    optional, {path: content}, created in the working folder beforehand
+  git        optional: init (git init only), gestaged (git add -A) or committet (add + commit)
+  aenderungen optional, {path: content}, written after the git step
+  szene      optional: "repo" or "sauber", see baue_szene()
 
-Platzhalter wie <<AWS>> werden erst hier zu echt aussehenden Schlüsseln, damit keiner im Repo steht.
-<<ENC:text>> wird zu text als PowerShell-EncodedCommand.
+Placeholders like <<AWS>> only become real-looking keys here, so that none are stored in the repo.
+<<ENC:text>> becomes text as a PowerShell EncodedCommand.
 """
 
 import base64
@@ -24,7 +24,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import testumgebung  # noqa: E402, F401  die Tests laufen ohne fremde Einstellungen und auf Deutsch
+import testumgebung  # noqa: E402, F401  the tests run without outside settings and in German
 
 WURZEL = Path(__file__).resolve().parent.parent
 HOOKS = WURZEL / "hooks"
@@ -33,7 +33,7 @@ sys.path.insert(0, str(HOOKS))
 import bauaufsicht  # noqa: E402
 import schranke_loeschen  # noqa: E402
 
-# Die Testordner liegen selbst im Temp-Ordner. Ohne das wäre dort jedes Löschen erlaubt.
+# The test folders themselves live in the temp folder. Without this, every deletion there would be allowed.
 schranke_loeschen.TEMP_WURZELN = []
 
 MINDESTENS = 100
@@ -78,11 +78,11 @@ def git_init(ordner):
 
 
 def baue_szene(name, ordner):
-    """Ein kleines Projekt mit allem, was die Schranke Löschen unterscheiden muss.
+    """A small project with everything the deletion gate has to tell apart.
 
-    sauber: src/ und scripts/ committet, build/, node_modules/, .env und .data/ ignoriert, sonst nichts offen.
-            Zweig "fertig" steckt schon in main, Zweig "offen" hat einen eigenen Commit.
-    repo:   wie sauber, dazu ungesicherte Arbeit: geaendert.txt verändert, notizen/ neu und nicht committet.
+    sauber: src/ and scripts/ committed, build/, node_modules/, .env and .data/ ignored, nothing else open.
+            Branch "fertig" is already merged into main, branch "offen" has a commit of its own.
+    repo:   like sauber, plus unsaved work: geaendert.txt modified, notizen/ new and not committed.
     """
     git_init(ordner)
     schreibe(
@@ -136,8 +136,8 @@ def urteil(fall, ordner):
 class Fallsammlungen(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        # Die Szenen entstehen einmal. Die Bauaufsicht liest nur, also teilen sich alle Fälle ohne eigene
-        # Dateien denselben Ordner; das spart rund 400 git-Aufrufe je Testlauf.
+        # The scenes are built once. The command guard only reads, so all cases without files of their own
+        # share the same folder; that saves around 400 git calls per test run.
         cls._szenen = tempfile.TemporaryDirectory()
         cls.addClassCleanup(cls._szenen.cleanup)
         cls.szenen = {}
@@ -165,7 +165,7 @@ class Fallsammlungen(unittest.TestCase):
 
 
 class Schreibweise(unittest.TestCase):
-    """Windows und macOS finden notizen auch als NOTIZEN, git status nicht."""
+    """Windows and macOS also find notizen as NOTIZEN, git status does not."""
 
     def test_andere_gross_und_kleinschreibung_schuetzt_trotzdem(self):
         with tempfile.TemporaryDirectory() as ordner:
@@ -178,7 +178,7 @@ class Schreibweise(unittest.TestCase):
             ):
                 with self.subTest(**fall):
                     self.assertEqual(urteil(fall, ordner)[0], "deny")
-            self.assertEqual(urteil({"befehl": "rm -rf BUILD"}, ordner)[0], "allow")  # ignoriert bleibt frei
+            self.assertEqual(urteil({"befehl": "rm -rf BUILD"}, ordner)[0], "allow")  # ignored stays allowed
 
     def test_fremde_formen_der_eingabe_stuerzen_nicht_ab(self):
         for daten in ({"tool_name": "Bash", "tool_input": ["rm"]}, {"tool_name": "Bash", "tool_input": None}):
@@ -187,7 +187,7 @@ class Schreibweise(unittest.TestCase):
 
 
 class HookAufruf(unittest.TestCase):
-    """Der Hook als eigener Prozess, so wie Claude Code ihn startet."""
+    """The hook as its own process, the way Claude Code starts it."""
 
     def setUp(self):
         self.ordner = tempfile.TemporaryDirectory()
@@ -278,10 +278,10 @@ class HookAufruf(unittest.TestCase):
         for befehl, erwartet in (
             ("gh --repo max/laden release create v1.2.0", "allow"),
             ("npm publish --access public", "allow"),
-            ("gh release delete v1.2.0 --yes", "ask"),  # nur der genannte Unterbefehl
+            ("gh release delete v1.2.0 --yes", "ask"),  # only the named subcommand
             ("gh repo edit --visibility public", "ask"),
-            ("kubectl apply -f prod.yaml", "ask"),  # ein Programmname allein gibt nichts frei
-            ("rm -rf .", "deny"),  # gilt nur für die Schranke Deploy
+            ("kubectl apply -f prod.yaml", "ask"),  # a program name alone allows nothing
+            ("rm -rf .", "deny"),  # applies to the deploy gate only
         ):
             eingabe["tool_input"]["command"] = befehl
             self.assertEqual(self.entscheidung(self.starte(eingabe)), erwartet, befehl)

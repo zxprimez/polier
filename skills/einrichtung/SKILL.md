@@ -1,18 +1,18 @@
 ---
 name: einrichtung
-description: Zeigt und setzt Polier-Schalter / Shows and sets Polier settings
+description: Shows and sets Polier settings
 disable-model-invocation: true
-argument-hint: "[NAME=wert]"
+argument-hint: "[NAME=value]"
 ---
 
-# Einrichtung
+# Einrichtung (setup)
 
-Führe `python3 einrichtung.py $ARGUMENTS` aus diesem Skill-Ordner aus (unter Windows `python`) und gib die Ausgabe unverändert wieder.
+Run `python3 einrichtung.py $ARGUMENTS` from this skill folder (`python` on Windows) and repeat the output unchanged.
 
-- Ohne Angabe ist das die Übersicht. Schreib nichts dazu.
-- Mit `NAME=wert` ist das die Vorschau, geschrieben ist noch nichts. Frag einmal, ob die Änderung eingetragen werden soll. Erst nach einem Ja führst du denselben Aufruf mit `--schreiben` aus und gibst wieder nur die Ausgabe wieder.
-- Meldet das Skript, dass ein Schalter eine Prüfung lockert, trägst du ihn nicht ein, auch nicht auf anderem Weg. Gib der Person den Befehl aus der Ausgabe, damit sie ihn selbst im Terminal ausführt.
+- Without arguments this is the overview. Add nothing to it.
+- With `NAME=value` this is the preview, nothing has been written yet. Ask once whether the change should be made. Only after a yes, run the same call with `--schreiben` and again repeat only the output.
+- If the script reports that a setting loosens a check, do not set it, not by any other route either. Give the person the command from the output so that they can run it in a terminal themselves.
 
-Ändere die `settings.json` nicht selbst mit Edit, Write oder der Shell: Das Skript sichert die Datei und lässt alles andere unberührt.
+Never change `settings.json` yourself with Edit, Write or the shell: the script backs up the file and leaves everything else untouched.
 
-Antworte und schreib in der Sprache der Person.
+Answer and write in the person's language.

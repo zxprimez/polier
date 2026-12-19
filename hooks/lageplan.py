@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""Polier-Lageplan: eine kurze Karte des Codes, damit Claude nicht erst suchen muss, was es schon gibt.
+"""Polier code map (Lageplan): a short map of the code, so that Claude need not search for what already exists.
 
-Liest die Quelldateien des Projekts und sammelt je Datei die Namen, die auf oberster Ebene definiert sind
-(Funktionen, Klassen, Typen). Feste Regeln, kein Modell, kein Netz. Der Sitzungsstart gibt das Ergebnis an Claude
-und an Subagenten weiter. Die Dateinamen kommen zuerst, der restliche Platz bis GRENZE Zeichen wird reihum mit
-Namen gefüllt.
+Reads the project's source files and collects for each file the names defined at the top level
+(functions, classes, types). Fixed rules, no model, no network. The session start passes the result on to Claude
+and to subagents. File names come first, the remaining space up to GRENZE characters is filled with names in
+turn.
 
-Tests und Erzeugtes fehlen. Projekte mit weniger als AB Quelldateien bekommen keinen Lageplan, dort reicht ein
-Blick ins Verzeichnis. Projekte, deren Dateinamen allein nicht in GRENZE passen, bekommen auch keinen: Ein
-Überblick nur über Ordner hat in der Messung nichts gespart (README, Abschnitt Belege). Subagenten in solchen
-Projekten bekommen stattdessen einen Lageplan zu ihrem Auftrag (zum_auftrag): die Dateien, deren Pfad, Namen
-und Inhalt zu den Wörtern des Auftrags passen. Den hängt agentenbudget.py an den Auftrag.
+Tests and generated files are left out. Projects with fewer than AB source files get no code map, a look at the
+directory is enough there. Projects whose file names alone do not fit into GRENZE get none either: an overview
+of folders only saved nothing when measured (docs/evidence.md). Subagents in such projects get a code
+map for their task instead (zum_auftrag): the files whose path, names and content match the words of the task.
+agentenbudget.py appends it to the prompt.
 
-Aufruf zum Ansehen: python hooks/lageplan.py [Projektordner] ["Auftrag an einen Subagenten"]
+To have a look: python hooks/lageplan.py [project folder] ["task for a subagent"]
 """
 
 import os
@@ -22,14 +22,14 @@ import time
 
 from sprache import t
 
-GRENZE = 1500  # Zeichen für die ganze Karte, rund 400 Tokens
-AB = 8  # Quelldateien, ab denen sich eine Karte lohnt
-HOECHSTENS = 5000  # Dateien, die ohne Git aufgelistet werden, und Grenze für den Lageplan zum Auftrag
-JE_DATEI = 8  # Namen, die eine Datei höchstens bekommt
-JE_AUFTRAG = 2  # Namen je Datei im Lageplan zum Auftrag
-ANTEIL = 0.3  # eine Datei muss mindestens so gut passen wie dieser Anteil der besten
-ZEIT = 6  # Sekunden fürs Lesen beim Lageplan zum Auftrag: Der Hook hat 15 und muss danach noch entscheiden
-# Kurze Wörter aus Aufträgen, die sonst zufällig in Namen treffen (ein in raeume_ein, for in formatFor)
+GRENZE = 1500  # characters for the whole map, about 400 tokens
+AB = 8  # source files from which a map is worth it
+HOECHSTENS = 5000  # files that are listed without Git, and the limit for the code map for the task
+JE_DATEI = 8  # names a file gets at most
+JE_AUFTRAG = 2  # names per file in the code map for the task
+ANTEIL = 0.3  # a file must match at least as well as this share of the best one
+ZEIT = 6  # seconds for reading in the code map for the task: the hook has 15 and still has to decide afterwards
+# Short words from tasks that otherwise match names by chance (ein in raeume_ein, for in formatFor)
 FUELLWOERTER = frozenset(
     "der die das den dem des ein eine einer eines und oder mit von für bei aus auf ist sind wird nicht auch nur wie wo "
     "the and for with from that this are not was".split()
@@ -62,7 +62,7 @@ ENDUNGEN = (
     ".rb",
     ".swift",
 )
-# Nur Zeilen ohne Einrückung: Was auf oberster Ebene steht, ist das, was andere Dateien benutzen
+# Only lines without indentation: what is at the top level is what other files use
 DEFINITION = re.compile(
     r"^(?:export\s+)?(?:default\s+)?"
     r"(?:(?:public|private|protected|internal|abstract|final|static|sealed|open|data|async|declare|pub(?:\(\w+\))?)\s+)*"
@@ -79,12 +79,12 @@ ERZEUGT = re.compile(
 
 
 def dateien(projekt):
-    """Quelldateien relativ zum Projekt: was Git kennt oder nicht ignoriert, ohne Git der Verzeichnisbaum."""
+    """Source files relative to the project: what Git knows or does not ignore, without Git the directory tree."""
     import subprocess
 
     try:
         ausgabe = subprocess.run(
-            ["git", "-c", "core.quotepath=off", "ls-files", "-co", "--exclude-standard"],  # Umlaute unverändert
+            ["git", "-c", "core.quotepath=off", "ls-files", "-co", "--exclude-standard"],  # umlauts unchanged
             cwd=projekt,
             capture_output=True,
             timeout=5,
@@ -102,7 +102,7 @@ def dateien(projekt):
 
 
 def namen(text):
-    """Die auf oberster Ebene definierten Namen, in der Reihenfolge der Datei, ohne private und ohne main."""
+    """The names defined at the top level, in file order, without private ones and without main."""
     gefunden = []
     for zeile in text.splitlines():
         treffer = DEFINITION.match(zeile)
@@ -112,7 +112,7 @@ def namen(text):
 
 
 def karte(pfade, definiert, gezeigt):
-    """Eine Zeile je Ordner. gezeigt: wie viele Namen je Datei genannt werden."""
+    """One line per folder. gezeigt: how many names are given per file."""
     je_ordner = {}
     for pfad in pfade:
         ordner, _, datei = pfad.rpartition("/")
@@ -123,7 +123,7 @@ def karte(pfade, definiert, gezeigt):
 
 
 def index_datei(projekt):
-    """Wo der Index eines Projekts liegt: im Datenordner des Plugins. Ohne den gibt es keinen."""
+    """Where a project's index is: in the plugin's data folder. Without that folder there is none."""
     ordner = os.environ.get("CLAUDE_PLUGIN_DATA")
     if not ordner:
         return None
@@ -133,7 +133,7 @@ def index_datei(projekt):
 
 
 def lade_index(index, projekt):
-    """Die Einträge des Index, {} wenn er fehlt, unlesbar ist oder zu einem anderen Projekt gehört."""
+    """The entries of the index, {} if it is missing, unreadable or belongs to another project."""
     import json
 
     try:
@@ -153,21 +153,21 @@ def schreibe_index(index, projekt, eintraege):
         os.makedirs(os.path.dirname(index), exist_ok=True)
         with open(f"{index}.{os.getpid()}.tmp", "w", encoding="utf-8") as f:
             json.dump({"projekt": os.path.abspath(projekt), "dateien": eintraege}, f)
-        os.replace(f.name, index)  # parallele Starts schreiben jeder eine ganze Datei
+        os.replace(f.name, index)  # parallel starts each write a complete file
     except OSError:
-        pass  # ohne Index wird beim nächsten Mal wieder gelesen
+        pass  # without an index the files are read again next time
 
 
 def lies(projekt, pfade, mit_inhalt=False, index=None, bis=None):
-    """Je Datei ihre Namen, auf Wunsch dazu die Wörter ihres Inhalts.
+    """The names of each file, plus the words of its content on request.
 
-    Mit index bleibt das Ergebnis je Datei samt Änderungszeit und Größe liegen, und nur Geändertes wird neu gelesen:
-    Kalt gelesen kostete ein Projekt mit 834 Dateien rund 9 Sekunden je Subagenten-Start. Ist bis (time.monotonic)
-    überschritten, endet das Lesen mit None. Was bis dahin gelesen ist, steht im Index, der nächste Aufruf macht weiter.
-    shortcut: der Index gilt je Ordner, ein frischer Worktree liest einmal alles neu; stört das, nach Git-Blob
-    statt nach Änderungszeit indizieren.
+    With index, the result for each file is kept with its modification time and size, and only changes are read again:
+    read cold, a project with 834 files cost about 9 seconds per subagent start. Once bis (time.monotonic) has passed,
+    reading ends with None. What has been read by then is in the index, and the next call carries on from there.
+    shortcut: the index is per folder, a fresh worktree reads everything again once; if that gets in the way, index
+    by Git blob instead of modification time.
     """
-    index = index if mit_inhalt else None  # ein Eintrag ohne Wörter wäre für den nächsten Aufruf falsch
+    index = index if mit_inhalt else None  # an entry without words would be wrong for the next call
     alt = lade_index(index, projekt) if index else {}
     neu, definiert, inhalt, gelesen = {}, {}, {}, 0
     for pfad in pfade:
@@ -200,7 +200,7 @@ def lies(projekt, pfade, mit_inhalt=False, index=None, bis=None):
 
 
 def woerter(text):
-    """Wortteile in Kleinbuchstaben, ohne Plural-s: fooBars, foo_bar und foo/bar.py ergeben foo und bar."""
+    """Word parts in lower case, without plural s: fooBars, foo_bar and foo/bar.py yield foo and bar."""
     getrennt = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", text)
     return {w.lower().removesuffix("s") for w in re.findall(r"[^\W\d_]{3,}", getrennt)}
 
@@ -210,7 +210,7 @@ def passt_ganz(pfade):
 
 
 def genannte(pfade, auftrag):
-    """Dateien, die der Auftrag schon nennt: mit Pfad oder mit einem Dateinamen, den es im Projekt nur einmal gibt."""
+    """Files the task already names: by path or by a file name that exists only once in the project."""
     text = auftrag.replace("\\", "/").lower()
     je_name = {}
     for pfad in pfade:
@@ -221,12 +221,12 @@ def genannte(pfade, auftrag):
 
 
 def waehle(pfade, definiert, inhalt, auftrag):
-    """Die Dateien, die zu den Wörtern des Auftrags passen, beste zuerst, und ihre Namen (passende vorn).
+    """The files that match the words of the task, best first, and their names (matching ones first).
 
-    Ein Wort zählt umso mehr, je seltener es im Projekt vorkommt. Steht es im Pfad oder in einem Namen, zählt es
-    ganz, im Dateinamen doppelt, nur im Inhalt halb. Wörter, die im Code nirgends vorkommen, zählen nicht. Dateien,
-    die der Auftrag selbst nennt, fehlen, die kennt der Subagent schon. Die Gewichte sind an den Aufträgen der
-    eigenen Historie geprüft (rueckschau.py --auftrag).
+    The rarer a word is in the project, the more it counts. In the path or in a name it counts in full, in the file
+    name double, only in the content half. Words that appear nowhere in the code do not count. Files that the task
+    names itself are left out, the subagent already knows them. The weights were checked against the tasks in our
+    own history (rueckschau.py --auftrag).
     """
     import math
 
@@ -265,15 +265,15 @@ def waehle(pfade, definiert, inhalt, auftrag):
 
 
 def zum_auftrag(projekt, auftrag):
-    """Lageplan für Projekte, die nicht ganz in GRENZE passen: nur was zum Auftrag passt."""
+    """Code map for projects that do not fit into GRENZE as a whole: only what matches the task."""
     pfade = dateien(projekt)
     if len(pfade) < AB or passt_ganz(pfade):
-        return None  # den ganzen Lageplan gibt schon der Start des Subagenten mit
+        return None  # the subagent's start already passes on the full code map
     if len(pfade) > HOECHSTENS:
-        return None  # shortcut: der Index ist eine JSON-Datei, die jeder Start ganz lädt, darüber eine Datenbank
+        return None  # shortcut: the index is a JSON file that every start loads in full, above this use a database
     gelesen = lies(projekt, pfade, mit_inhalt=True, index=index_datei(projekt), bis=time.monotonic() + ZEIT)
     if gelesen is None:
-        return None  # lieber ohne Lageplan als ins Zeitlimit: Dann fielen auch Budget und Modellwahl aus
+        return None  # better no code map than hitting the time limit: budget and model choice would then be lost too
     gewaehlt, geordnet, gezeigt = waehle(pfade, *gelesen, auftrag)
     if not gewaehlt:
         return None
@@ -288,10 +288,10 @@ def lageplan(projekt):
         return None
     definiert, _ = lies(projekt, pfade)
     gezeigt = {}
-    for runde in range(JE_DATEI):  # reihum je Datei einen Namen mehr, bis der Platz verbraucht ist
+    for runde in range(JE_DATEI):  # one more name per file in turn until the space is used up
         for pfad in pfade:
             if len(definiert[pfad]) > runde and gezeigt.get(pfad, 0) == runde:
-                kosten = len(definiert[pfad][runde]) + (2 if runde else 3)  # ", " oder " ()"
+                kosten = len(definiert[pfad][runde]) + (2 if runde else 3)  # ", " or " ()"
                 if kosten <= platz:
                     gezeigt[pfad] = runde + 1
                     platz -= kosten
@@ -299,7 +299,7 @@ def lageplan(projekt):
 
 
 if __name__ == "__main__":
-    sys.stdout.reconfigure(encoding="utf-8")  # Windows-Konsolen nutzen sonst cp1252 und verstümmeln Umlaute
+    sys.stdout.reconfigure(encoding="utf-8")  # Windows consoles use cp1252 otherwise and mangle umlauts
     ordner = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else ".")
     print(
         (zum_auftrag(ordner, sys.argv[2]) if len(sys.argv) > 2 else lageplan(ordner))

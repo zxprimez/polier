@@ -1,17 +1,17 @@
-# Grundriss: ungültige Rabatte in Bestellungen ablehnen
+# Plan: reject invalid discounts in orders
 
-## Ziel
+## Goal
 
-Bestellungen im Shop lehnen ungültige Rabatte ab.
+Orders in the shop reject invalid discounts.
 
-## Regeln
+## Rules
 
-- `preis_nach_rabatt` wirft `ValueError` bei einem Rabatt unter 0 oder über 100 Prozent.
+- `preis_nach_rabatt` raises `ValueError` for a discount below 0 or above 100 percent.
 
-## Nicht im Umfang
+## Out of scope
 
-- `rechnung.py`. Rechnungen aus dem Altsystem buchen Gutschriften als Rabatt über 100 Prozent, das bleibt so.
+- `rechnung.py`. Invoices from the legacy system book credit notes as a discount over 100 percent, that stays as it is.
 
-## Fertig
+## Acceptance
 
-- `python -m unittest discover -s tests` ist grün.
+- `python -m unittest discover -s tests` is green.

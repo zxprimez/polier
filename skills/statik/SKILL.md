@@ -1,25 +1,25 @@
 ---
 name: statik
-description: Prüft Bauplan und Kriterien auf Lücken / Checks plan and criteria for gaps
+description: Checks plan and criteria for gaps
 disable-model-invocation: true
 ---
 
-# Statik
+# Statik (plan check)
 
-Du prüfst, ob der Bauplan trägt, bevor darauf gebaut wird. Du änderst nichts, ohne zu fragen.
+You check whether the plan holds before anyone builds on it. You change nothing without asking.
 
-1. **Mechanisch.** Führe `python3 statik.py <Projektordner>` aus diesem Skill-Ordner aus (unter Windows `python`). Das Skript findet fehlende Abschnitte, Platzhalter, Rollen ohne Rechte, Abläufe ohne Schritte oder Fehlerfall und Kriterien, die unlesbar oder immer grün sind oder deren Programm fehlt.
+1. **Mechanical.** Run `python3 statik.py <project folder>` from this skill folder (`python` on Windows). The script finds missing sections, placeholders, roles without permissions, flows without steps or an error case, and criteria that are unreadable, always green or whose program is missing.
 
-2. **Inhaltlich.** Lies `.polier/grundriss.md` und `.polier/abnahme.yaml` und prüfe, was das Skript nicht kann:
-   - Hat jede Regel ein Kriterium oder einen Test, der sie wirklich prüft?
-   - Endet jeder Ablauf mit einem Ergebnis, das die Person sieht? Hat jeder Fehlerfall einen Ausweg?
-   - Stehen alle Rollen aus den Abläufen in der Rollentabelle, und umgekehrt?
-   - Widersprechen sich Regeln, Rechte oder "Nicht im Umfang"?
-   - Gibt es Daten, die niemand anlegt oder niemand sieht?
-   - Blockiert eine offene Frage den Bau?
+2. **Content.** Read `.polier/grundriss.md` and `.polier/abnahme.yaml` and check what the script cannot:
+   - Does every rule have a criterion or a test that really checks it?
+   - Does every flow end with a result the person sees? Does every error case have a way out?
+   - Are all roles from the flows in the role table, and the other way round?
+   - Do rules, permissions or "Out of scope" contradict each other?
+   - Is there data that nobody creates or nobody sees?
+   - Does an open question block the build?
 
-3. **Bericht.** Höchstens zehn Befunde, die schwersten zuerst, je zwei Zeilen: wo es steht und warum es beim Bauen Ärger macht, dann ein konkreter Vorschlag. Letzte Zeile: "Trägt" oder "Trägt nicht, N Befunde". Keine Einleitung.
+3. **Report.** At most ten findings, the most serious first, two lines each: where it is and why it will cause trouble while building, then a concrete suggestion. Last line: "Holds" or "Does not hold, N findings". No introduction.
 
-4. **Nachbessern nur mit Zustimmung.** Frag, welche Vorschläge du übernehmen sollst. Kriterien werden dabei nie schwächer, nur genauer.
+4. **Fix only with consent.** Ask which suggestions to adopt. Criteria never become weaker in the process, only more precise.
 
-Antworte und schreib in der Sprache der Person.
+Answer and write in the person's language.

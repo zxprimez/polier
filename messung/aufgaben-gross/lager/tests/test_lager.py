@@ -65,7 +65,7 @@ class Entnehmen(unittest.TestCase):
         bestand.reservieren("schraube", 3, "Monika Mustermann")
         bestand.entnehmen("schraube", 2, kunde="Max Mustermann")
         self.assertEqual((bestand.menge("schraube"), bestand.verfuegbar("schraube")), (8, 3))
-        bestand.entnehmen("schraube", 4, kunde="Max Mustermann")  # 2 reserviert, 2 aus der verfügbaren Ware
+        bestand.entnehmen("schraube", 4, kunde="Max Mustermann")  # 2 reserved, 2 from the available goods
         self.assertEqual((bestand.menge("schraube"), bestand.verfuegbar("schraube")), (4, 1))
         self.assertEqual(bestand.freigeben("schraube", "Max Mustermann"), 0)
         self.assertEqual(bestand.freigeben("schraube", "Monika Mustermann"), 3)
@@ -75,7 +75,7 @@ class Entnehmen(unittest.TestCase):
         bestand.reservieren("schraube", 4, "Max Mustermann")
         bestand.reservieren("schraube", 5, "Monika Mustermann")
         with self.assertRaises(ValueError):
-            bestand.entnehmen("schraube", 6, kunde="Max Mustermann")  # 4 reserviert + 1 verfügbar
+            bestand.entnehmen("schraube", 6, kunde="Max Mustermann")  # 4 reserved + 1 available
         self.assertEqual((bestand.menge("schraube"), bestand.verfuegbar("schraube")), (10, 1))
         self.assertEqual(bestand.freigeben("schraube", "Max Mustermann"), 4)
 

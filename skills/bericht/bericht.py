@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Polier-Bericht: wertet .polier/bautagebuch.jsonl aus.
+"""Polier report: evaluates .polier/bautagebuch.jsonl.
 
-Zeigt, wie oft die Bauaufsicht eingegriffen hat, wie die Abnahmen ausgingen, welche Aussagen ohne Beleg waren
-und was auffällig ist, etwa derselbe gesperrte Befehl mehrmals oder eine Serie roter Abnahmen.
+Shows how often the command guard stepped in, how the acceptance checks turned out, which claims had no evidence
+and what stands out, such as the same command blocked several times or a series of red acceptance checks.
 
-Aufruf: python bericht.py [Projektordner] [Tage]. Ohne Tage zählt das ganze Tagebuch.
+Usage: python bericht.py [project folder] [days]. Without days the whole log counts.
 """
 
 import json
@@ -126,7 +126,7 @@ def bericht(eintraege):
 
 
 def main():
-    sys.stdout.reconfigure(encoding="utf-8")  # Windows-Konsolen nutzen sonst cp1252 und verstümmeln Umlaute
+    sys.stdout.reconfigure(encoding="utf-8")  # Windows consoles otherwise use cp1252 and garble umlauts
     projekt = Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
     try:
         tage = int(sys.argv[2]) if len(sys.argv) > 2 else 0

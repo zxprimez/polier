@@ -1,4 +1,4 @@
-"""Prüft Schreibschutz (Edit/Write auf heikle Dateien) und den Hinweis beim Sitzungsstart."""
+"""Tests the write guard (Edit/Write on sensitive files) and the hint at session start."""
 
 import json
 import os
@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import testumgebung  # noqa: E402, F401  die Tests laufen ohne fremde Einstellungen und auf Deutsch
+import testumgebung  # noqa: E402, F401  the tests run without outside settings and in German
 
 HOOKS = Path(__file__).resolve().parent.parent / "hooks"
 
@@ -70,7 +70,7 @@ class Schreibschutz(Projekt):
         grund = urteil("Edit", old_string='"an"', new_string='"an",\n    "POLIER_MODUS": "schatten"')
         self.assertIn("Polier-Schreibschutz Schalter", grund)
         self.assertIn("POLIER_MODUS", grund)
-        self.assertIn("POLIER_HANDWERKER", urteil("Edit", old_string='"an"', new_string='"aus"'))  # nur der Wert
+        self.assertIn("POLIER_HANDWERKER", urteil("Edit", old_string='"an"', new_string='"aus"'))  # only the value
         self.assertIn("POLIER_HANDWERKER", urteil("Write", content='{"theme": "dark"}'))
         self.assertIn("POLIER_BELEGE", urteil("Write", content=alt.replace('"an"', '"an", "POLIER_BELEGE": "aus"')))
         neu = hook(
@@ -78,7 +78,7 @@ class Schreibschutz(Projekt):
             {"tool_name": "Write", "tool_input": {"file_path": "x/.claude/settings.local.json", "content": alt}},
             self.projekt,
         )
-        self.assertEqual(neu["permissionDecision"], "ask")  # auch eine neue Datei
+        self.assertEqual(neu["permissionDecision"], "ask")  # a new file too
         andere = {"file_path": "docs/settings.json", "content": '{"env": {"POLIER_MODUS": "schatten"}}'}
         self.assertIsNone(hook("schreibschutz.py", {"tool_name": "Write", "tool_input": andere}, self.projekt))
 
@@ -93,13 +93,13 @@ class Schreibschutz(Projekt):
     def test_abnahme_und_migration_erst_nach_commit(self):
         self.schreibe(".polier/abnahme.yaml", "kriterien:\n")
         self.schreibe("db/migrations/001_start.sql", "CREATE TABLE t (id int);\n")
-        self.assertEqual(self.urteil(".polier/abnahme.yaml"), "allow")  # Entwurf, noch nicht committet
+        self.assertEqual(self.urteil(".polier/abnahme.yaml"), "allow")  # draft, not committed yet
         self.assertEqual(self.urteil("db/migrations/001_start.sql"), "allow")
         self.commit()
         self.assertEqual(self.urteil(".polier/abnahme.yaml"), "ask")
-        self.assertEqual(self.urteil(str(self.projekt / ".polier" / "abnahme.yaml")), "ask")  # absoluter Pfad
+        self.assertEqual(self.urteil(str(self.projekt / ".polier" / "abnahme.yaml")), "ask")  # absolute path
         self.assertEqual(self.urteil("db/migrations/001_start.sql", "MultiEdit"), "ask")
-        self.assertEqual(self.urteil("db/migrations/002_neu.sql", "Write"), "allow")  # neue Migration
+        self.assertEqual(self.urteil("db/migrations/002_neu.sql", "Write"), "allow")  # new migration
         self.assertEqual(self.urteil(".polier/grundriss.md"), "allow")
 
     def test_abnahme_ist_auch_anders_geschrieben_geschuetzt(self):
@@ -120,7 +120,7 @@ class Schreibschutz(Projekt):
 
 
 class Pruefungen(Projekt):
-    """Regel Prüfungen: Ein Test wird übersprungen oder die CI darf scheitern."""
+    """Rule "Prüfungen" (checks): a test gets skipped or CI is allowed to fail."""
 
     TEST = "def test_summe():\n    assert summe([1, 2]) == 3\n"
     SCHRITT = "      - run: npm test\n"
@@ -156,12 +156,12 @@ class Pruefungen(Projekt):
 
     def test_write_vergleicht_mit_der_vorhandenen_datei(self):
         mit = "@pytest.mark.skip\n" + self.TEST
-        self.assertEqual(self.urteil("tests/test_neu.py", None, mit, "Write")[0], "ask")  # neue Datei
+        self.assertEqual(self.urteil("tests/test_neu.py", None, mit, "Write")[0], "ask")  # new file
         self.schreibe("tests/test_kasse.py", self.TEST)
         self.assertEqual(self.urteil("tests/test_kasse.py", None, mit, "Write")[0], "ask")
         self.schreibe("tests/test_kasse.py", mit)
         self.assertEqual(self.urteil("tests/test_kasse.py", None, mit + "\n# Kommentar\n", "Write")[0], "allow")
-        self.assertEqual(self.urteil("tests/test_kasse.py", None, self.TEST, "Write")[0], "allow")  # Skip entfernt
+        self.assertEqual(self.urteil("tests/test_kasse.py", None, self.TEST, "Write")[0], "allow")  # skip removed
 
     def test_aufgeweichte_ci_fragt_nach(self):
         for pfad, neu in (
@@ -176,12 +176,12 @@ class Pruefungen(Projekt):
     def test_gewoehnliche_aenderungen_bleiben_frei(self):
         skip = "@pytest.mark.skip\n" + self.TEST
         for pfad, alt, neu in (
-            ("tests/test_kasse.py", self.TEST, self.TEST.replace("== 3", "== 4")),  # Erwartung geändert
-            ("tests/test_kasse.py", self.TEST, ""),  # Test gelöscht: nicht Sache dieser Regel
-            ("tests/test_kasse.py", skip, self.TEST),  # Skip entfernt
-            ("tests/test_kasse.py", skip, skip.replace("summe", "total")),  # Skip war schon da
-            ("src/kasse.py", "x = 1", 'x = "@pytest.mark.skip und it.skip( als Text"'),  # kein Test
-            ("README.md", "alt", "continue-on-error: true"),  # keine Prüfkonfiguration
+            ("tests/test_kasse.py", self.TEST, self.TEST.replace("== 3", "== 4")),  # expectation changed
+            ("tests/test_kasse.py", self.TEST, ""),  # test deleted: not this rule's concern
+            ("tests/test_kasse.py", skip, self.TEST),  # skip removed
+            ("tests/test_kasse.py", skip, skip.replace("summe", "total")),  # skip was already there
+            ("src/kasse.py", "x = 1", 'x = "@pytest.mark.skip und it.skip( als Text"'),  # not a test
+            ("README.md", "alt", "continue-on-error: true"),  # not a check configuration
             (".github/workflows/ci.yml", self.SCHRITT, "      - run: npm run test:all\n"),
             (".github/workflows/ci.yml", "continue-on-error: true", "continue-on-error: false"),
             ("src/kasse.test.ts", "it('zählt', () => {", "it('zählt richtig', () => {"),
@@ -207,7 +207,7 @@ class Sitzungsstart(Projekt):
         text = self.hinweis()
         self.assertIn("2 Kriterien", text)
         self.assertIn("Tests, make lint", text)
-        self.assertLess(len(text), 400)  # der Hinweis soll billig bleiben
+        self.assertLess(len(text), 400)  # the hint should stay cheap
 
     def test_kaputte_abnahme_stoert_den_start_nicht(self):
         self.schreibe(".polier/grundriss.md", "# Grundriss\n")

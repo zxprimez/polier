@@ -1,29 +1,29 @@
 ---
 name: skizze
-description: Klickbarer Ablauf als HTML aus dem Bauplan / Clickable flow as HTML from the plan
+description: Clickable flow as HTML from the plan
 disable-model-invocation: true
 ---
 
-# Skizze
+# Skizze (sketch)
 
-Die Person soll ihre Idee im Browser durchklicken und Lücken sehen, bevor gebaut wird. Du beschreibst nur die Abläufe als JSON. Das HTML baut ein Skript, schreib es nicht selbst.
+The person should click through their idea in the browser and see gaps before anything is built. You only describe the flows as JSON. A script builds the HTML, do not write it yourself.
 
-1. Lies `.polier/grundriss.md`. Fehlt er, schlag `/polier:grundriss` vor und hör auf.
-2. Schreib `.polier/skizze.json` in diesem Format:
+1. Read `.polier/grundriss.md`. If it is missing, suggest `/polier:grundriss` and stop.
+2. Write `.polier/skizze.json` in this format. The keys are fixed, the values are in the person's language:
 
 ```json
-{"projekt": "Name", "ablaeufe": [{"name": "Ablauf", "rolle": "Rolle", "schritte": [
-  {"titel": "Was die Person sieht", "text": "optional", "felder": [{"name": "Feld", "wert": "Beispiel"}],
-   "aktion": "Verb der Handlung", "regel": "optional",
-   "fehler": [{"aktion": "Was den Fehler auslöst", "titel": "Was schiefging", "meldung": "Text mit Ausweg"}]}]}]}
+{"projekt": "Name", "ablaeufe": [{"name": "Flow", "rolle": "Role", "schritte": [
+  {"titel": "What the person sees", "text": "optional", "felder": [{"name": "Field", "wert": "Example"}],
+   "aktion": "Verb of the action", "regel": "optional",
+   "fehler": [{"aktion": "What triggers the error", "titel": "What went wrong", "meldung": "Text with a way out"}]}]}]}
 ```
 
-   - Je Ablauf aus dem Grundriss ein Eintrag, je Schritt ein Bildschirm, je Fehlerfall ein `fehler` am Schritt, an dem er auftritt.
-   - `aktion` ist die Beschriftung des Knopfs zum nächsten Schritt: das Verb der Handlung ("Konto anlegen"), nicht "Weiter".
-   - `regel` nur dort, wo eine Regel aus dem Grundriss greift.
-   - Echte Felder und Beispielwerte passend zum Projekt. Namen immer neutral (Max Mustermann, Monika Mustermann).
-   - Nur, was im Grundriss steht. Fehlt dort etwas, füll es nicht still auf.
-3. Führe `python3 skizze.py <Projektordner>` aus diesem Skill-Ordner aus (unter Windows `python`). Meldet das Skript Lücken, behebe sie im JSON und starte es erneut.
-4. Antworte in höchstens fünf Zeilen: Pfad zu `.polier/skizze.html`, was die Zusammenfassung des Skripts sagt, und als Fragen die Lücken, die dir im Grundriss aufgefallen sind (Ablauf ohne Ende, Fehlerfall ohne Ausweg, fehlende Rolle). Was die Person daraufhin nennt, kommt zuerst in den Grundriss, dann in die Skizze.
+   - One entry per flow in the plan, one screen per step, one `fehler` per error case, at the step where it occurs.
+   - `aktion` is the label of the button to the next step: the verb of the action ("Create account"), not "Next".
+   - `regel` only where a rule from the plan applies.
+   - Real fields and example values that fit the project. Names are always neutral (Jane Doe, John Doe).
+   - Only what is in the plan. If something is missing there, do not fill it in silently.
+3. Run `python3 skizze.py <project folder>` from this skill folder (`python` on Windows). If the script reports gaps, fix them in the JSON and run it again.
+4. Answer in at most five lines: the path to `.polier/skizze.html`, what the script's summary says, and as questions the gaps you noticed in the plan (a flow without an end, an error case without a way out, a missing role). Whatever the person then names goes into the plan first, then into the sketch.
 
-Antworte und schreib in der Sprache der Person.
+Answer and write in the person's language.

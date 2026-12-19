@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Polier-Einrichtung: zeigt die Schalter und trägt sie in die settings.json ein, mit Vorschau und Sicherung.
+"""Polier setup: shows the settings and writes them to settings.json, with preview and backup.
 
-Ohne Angabe zeigt das Skript jeden Schalter mit dem Wert in der Datei und dem Wert, der gerade wirkt.
-Mit NAME=wert zeigt es, was sich ändern würde, und schreibt nichts. Erst mit --schreiben legt es eine Sicherung
-neben die Datei und trägt den Schalter unter "env" ein. NAME= entfernt ihn. Alles andere in der Datei bleibt.
-Ein Schalter, der eine Prüfung lockert oder abschaltet, wird nur in einem Terminal nach einer Rückfrage
-geschrieben: So kann ihn nur ein Mensch setzen, nicht das Modell über seine Shell.
+Without arguments the script shows every setting with the value in the file and the value currently in effect.
+With NAME=value it shows what would change and writes nothing. Only with --schreiben does it put a backup next to
+the file and enter the setting under "env". NAME= removes it. Everything else in the file stays.
+A setting that loosens or turns off a check is only written in a terminal after a question: that way only a human
+can set it, not the model through its shell.
 
-Aufruf: python einrichtung.py [NAME=wert ...] [--schreiben] [--datei ~/.claude/settings.json]
+Usage: python einrichtung.py [NAME=value ...] [--schreiben] [--datei ~/.claude/settings.json]
 """
 
 import argparse
@@ -24,8 +24,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "hooks"))
 from sprache import t  # noqa: E402
 
 ZAHL, TEXT = "zahl", "text"
-# (Name, Standard, erlaubte Werte, lockernde Werte, deutsch, english). Der Test hält die Liste mit den Hooks gleich.
-# Lockernd: bei Zahlen 0 und alles über dem Standard, bei Text jeder Wert, sonst die genannten Werte.
+# (name, default, allowed values, loosening values, German, English). The test keeps the list in sync with the hooks.
+# Loosening: for numbers 0 and anything above the default, for text any value, otherwise the listed values.
 SCHALTER = [
     (
         "POLIER_MODUS",
@@ -79,7 +79,7 @@ SCHALTER = [
         "POLIER_KONTEXT_AB",
         "300000",
         ZAHL,
-        None,  # ein Hinweis an die Person, keine Prüfung
+        None,  # a note to the person, not a check
         "ab wie vielen Tokens im Kontext Polier am Ende eines Zugs zum Neuanfang rät, 0 schaltet den Hinweis ab",
         "from how many tokens of context Polier suggests a fresh start at the end of a turn, 0 switches it off",
     ),
@@ -125,11 +125,11 @@ SCHALTER = [
     ),
     (
         "POLIER_SPRACHE",
-        "",
+        "en",
         ("de", "en"),
         (),
-        "Sprache der Meldungen, sonst die Sprache des Systems",
-        "language of the messages, otherwise the system language",
+        "Sprache der Meldungen",
+        "language of the messages",
     ),
 ]
 NAMEN = {eintrag[0]: eintrag for eintrag in SCHALTER}
@@ -144,7 +144,7 @@ def standarddatei():
 
 
 def lies(datei):
-    """(Inhalt als dict, Text der Datei). Eine fehlende Datei ist leer, eine kaputte wird nicht angefasst."""
+    """(content as dict, text of the file). A missing file is empty, a broken one is not touched."""
     try:
         text = datei.read_text(encoding="utf-8")
     except FileNotFoundError:
@@ -161,7 +161,7 @@ def lies(datei):
 
 
 def geprueft(angabe):
-    """NAME=wert -> (Name, Wert) mit bereinigtem Wert, sonst ValueError mit einer Meldung für die Person."""
+    """NAME=value -> (name, value) with the value cleaned up, otherwise ValueError with a message for the person."""
     name, trenner, wert = angabe.partition("=")
     name, wert = name.strip().upper(), wert.strip()
     if not trenner or name not in NAMEN:
@@ -188,7 +188,7 @@ def geprueft(angabe):
 
 
 def lockert(name, wert):
-    """Ob dieser Wert eine Prüfung lockert oder abschaltet. Entfernen stellt den Standard wieder her und lockert nie."""
+    """Whether this value loosens or turns off a check. Removing restores the default and never loosens."""
     _, standard, erlaubt, lockernd, _, _ = NAMEN[name]
     if not wert or lockernd is None:
         return False
@@ -198,7 +198,7 @@ def lockert(name, wert):
 
 
 def neu_gefasst(daten, text, aenderungen):
-    """Der neue Inhalt als dict und als Text. Nur POLIER-Schalter unter "env" ändern sich."""
+    """The new content as dict and as text. Only POLIER settings under "env" change."""
     env = {k: v for k, v in (daten.get("env") or {}).items() if aenderungen.get(k, "x")}
     env = {**{k: v for k, v in aenderungen.items() if v}, **{k: v for k, v in env.items() if k not in aenderungen}}
     neu = (
@@ -241,7 +241,7 @@ def uebersicht(datei, daten):
 
 
 def schreibe(datei, text, neuer_text):
-    """Sicherung neben die Datei, dann den neuen Text über eine Zwischendatei. Gibt den Pfad der Sicherung zurück."""
+    """Puts a backup next to the file, then writes the new text via a temporary file. Returns the backup path."""
     sicherung = None
     datei.parent.mkdir(parents=True, exist_ok=True)
     if text:
@@ -255,7 +255,7 @@ def schreibe(datei, text, neuer_text):
 
 def main(argumente=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("angaben", nargs="*", metavar="NAME=wert")
+    parser.add_argument("angaben", nargs="*", metavar="NAME=value")
     parser.add_argument("--schreiben", action="store_true")
     parser.add_argument("--datei", type=Path, default=None)
     args = parser.parse_args(argumente)
@@ -283,7 +283,7 @@ def main(argumente=None):
         print(f"  {name}: {env.get(name) or leer} -> {wert or leer}{marke}")
     neu, neuer_text = neu_gefasst(daten, text, aenderungen)
     ohne = lambda d: {**d, "env": {k: v for k, v in (d.get("env") or {}).items() if k not in NAMEN}}  # noqa: E731
-    assert ohne(neu) == ohne(daten), "nur POLIER-Schalter dürfen sich ändern"
+    assert ohne(neu) == ohne(daten), "only POLIER settings may change"
     print(t("Alles andere in der Datei bleibt, wie es ist.", "Everything else in the file stays as it is."))
 
     angaben = " ".join(f'"{name}={wert}"' for name, wert in aenderungen.items())

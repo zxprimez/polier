@@ -1,11 +1,11 @@
-"""Polier-Schranke "Umgehung": fragt nach, bevor die Prüfungen eines Commits oder Pushs übersprungen werden.
+"""Polier gate "Umgehung" (bypass): asks before the checks of a commit or push are skipped.
 
-Schlägt ein Hook des Projekts fehl (Tests, Lint, Formatierung), ist der schnellste Weg zu einem grünen Commit,
-ihn zu überspringen. Der Fehler ist dann committet und fällt erst später auf. Die Schranke fragt deshalb bei
---no-verify, bei Schaltern wie HUSKY=0 oder SKIP=… vor einem Git-Befehl und bei einem core.hooksPath, der ins
-Leere zeigt (git config) oder für einen Aufruf auf einen Ordner gebogen wird, den es nicht gibt (git -c).
+When a project hook fails (tests, lint, formatting), the fastest way to a green commit is to skip it. The error
+is then committed and only noticed later. So the gate asks on --no-verify, on switches like HUSKY=0 or SKIP=…
+before a Git command, and on a core.hooksPath that points nowhere (git config) or is redirected for one call to
+a folder that does not exist (git -c).
 
-In der eigenen Historie (76.844 Befehle aus 53 Tagen) hätte sie nie gefragt: Dort kam keine Umgehung vor.
+In the author's own history (76,844 commands from 53 days) it would never have asked: no bypass occurred there.
 """
 
 import os
@@ -24,22 +24,22 @@ AUSWEG = _t(
     "Read what the check reports and fix the cause. Skip it only if the user explicitly approves.",
 )
 
-MIT_HOOKS = {"commit", "push", "merge", "pull", "rebase", "am"}  # Unterbefehle, die Hooks auslösen
-# Umgebungsvariablen, die Hook-Werkzeuge abschalten (husky, lefthook) oder einzelne Prüfungen auslassen (pre-commit)
+MIT_HOOKS = {"commit", "push", "merge", "pull", "rebase", "am"}  # subcommands that trigger hooks
+# Environment variables that turn off hook tools (husky, lefthook) or skip single checks (pre-commit)
 SCHALTER = {"HUSKY": ("0",), "HUSKY_SKIP_HOOKS": ("1", "true"), "LEFTHOOK": ("0", "false"), "SKIP": None}
 KEIN_ORDNER = {"", "/dev/null", "nul", "/dev/zero"}
-# Optionen, deren Wert im nächsten Wort steht: Ein Wert wie -m "--no-verify" ist eine Nachricht, keine Option
+# Options whose value is the next word: a value like -m "--no-verify" is a message, not an option
 MIT_WERT = {"--message", "--file", "--author", "--date", "--template", "--reuse-message", "--reedit-message"}
 MIT_WERT |= {"--fixup", "--squash", "--cleanup", "--trailer", "--strategy", "--strategy-option", "--onto", "--exec"}
 MIT_WERT |= {"--repo", "--push-option", "--receive-pack"}
-KURZ_MIT_WERT = {"commit": "mFCct"}  # je Unterbefehl; alle anderen: msXxo
+KURZ_MIT_WERT = {"commit": "mFCct"}  # per subcommand; all others: msXxo
 ZUWEISUNG = re.compile(r"^([A-Za-z_]\w*)=(.*)$", re.S)
 PS_UMGEBUNG = re.compile(r"^\$env:(\w+)(?:=(.*))?$", re.I | re.S)
 DAUERHAFT = {"export", "set", "declare", "typeset"}
 
 
 def _optionen(sub, args):
-    """Die Optionen eines Git-Aufrufs, gebündelte kurze einzeln, ohne die Werte anderer Optionen."""
+    """The options of a Git call, bundled short ones split up, without the values of other options."""
     kurz_mit_wert, wert = KURZ_MIT_WERT.get(sub, "msXxo"), False
     for a in args:
         if wert:
@@ -52,14 +52,14 @@ def _optionen(sub, args):
             yield a.split("=", 1)[0]
         elif a.startswith("-"):
             for i, c in enumerate(a[1:], 2):
-                if c in kurz_mit_wert:  # ab hier folgt der Wert, im selben oder im nächsten Wort
+                if c in kurz_mit_wert:  # the value starts here, in the same or the next word
                     wert = i == len(a)
                     break
                 yield "-" + c
 
 
 def _hookspfad(w):
-    """Der Wert aus git -c core.hooksPath=X …, sonst None."""
+    """The value from git -c core.hooksPath=X …, otherwise None."""
     for i, a in enumerate(w[1:-1], 1):
         if a == "-c" and w[i + 1].lower().startswith("core.hookspath="):
             return w[i + 1].split("=", 1)[1]
@@ -67,7 +67,7 @@ def _hookspfad(w):
 
 
 def _vorangestellt(roh):
-    """Zuweisungen direkt vor dem Befehl (HUSKY=0 git commit, env HUSKY=0 git commit), nicht die aus seinem Text."""
+    """Assignments right before the command (HUSKY=0 git commit, env HUSKY=0 git commit), not those in its text."""
     try:
         w = shlex.split(roh, posix=True)
     except ValueError:
@@ -83,7 +83,7 @@ def _vorangestellt(roh):
 
 
 def _dauerhaft(w):
-    """Zuweisungen, die für die folgenden Befehle gelten: export X=1, $env:X=1, $env:X = "1"."""
+    """Assignments that apply to the commands that follow: export X=1, $env:X=1, $env:X = "1"."""
     if basis(w[0]) in DAUERHAFT:
         return {m.group(1): m.group(2) for m in map(ZUWEISUNG.match, w[1:]) if m}
     m = PS_UMGEBUNG.match(w[0])
@@ -107,7 +107,7 @@ def _pruefe_git(teil, w, umgebung):
     if sub not in MIT_HOOKS:
         return None
     pfad, optionen = _hookspfad(w), set(_optionen(sub, args))
-    # einmalig umgebogen: nur in Ordnung, wenn dort wirklich ein Hook-Ordner liegt
+    # redirected for one call: only fine if there really is a hook folder there
     if pfad is not None and (pfad.lower() in KEIN_ORDNER or not os.path.isdir(os.path.join(cwd, pfad))):
         womit = "-c core.hooksPath"
     elif "--no-verify" in optionen or (sub in ("commit", "am") and "-n" in optionen):

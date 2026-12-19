@@ -1,4 +1,4 @@
-"""Prüft die Belegprüfung: Aussagen in der Schlussnachricht gegen das, was in der Sitzung wirklich geschah."""
+"""Tests the evidence check: claims in the final message against what really happened in the session."""
 
 import json
 import os
@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import testumgebung  # noqa: E402, F401  die Tests laufen ohne fremde Einstellungen und auf Deutsch
+import testumgebung  # noqa: E402, F401  the tests run without outside settings and in German
 
 HOOKS = Path(__file__).resolve().parent.parent / "hooks"
 sys.path.insert(0, str(HOOKS))
@@ -17,7 +17,7 @@ import belege  # noqa: E402
 
 
 def protokoll(ordner, *ereignisse):
-    """Schreibt ein Sitzungsprotokoll. Ereignis: ("bash", Befehl, ok) | ("edit", Pfad) | ("agent",)."""
+    """Writes a session log. Event: ("bash", command, ok) | ("edit", path) | ("agent",)."""
     zeilen = []
     for nummer, ereignis in enumerate(ereignisse):
         if ereignis[0] == "bash":
@@ -51,11 +51,11 @@ class Aussagen(unittest.TestCase):
     def test_tests_brauchen_einen_lauf_nach_der_letzten_aenderung(self):
         self.assertEqual(self.arten("Alle Tests sind grün.", ("edit", "a.py")), ["Tests"])
         self.assertEqual(self.schweren, ["fehlt"])
-        self.assertEqual(self.arten("Alle Tests sind grün."), [])  # nichts geändert: kein Urteil
+        self.assertEqual(self.arten("Alle Tests sind grün."), [])  # nothing changed: no verdict
         self.assertEqual(self.arten("Alle Tests sind grün.", ("bash", "pytest -q", True), ("edit", "a.py")), ["Tests"])
-        self.assertEqual(self.schweren, ["veraltet"])  # es lief ein Test, aber vor der letzten Code-Änderung
+        self.assertEqual(self.schweren, ["veraltet"])  # a test did run, but before the last code change
         nur_doku = (("edit", "a.py"), ("bash", "pytest", True), ("edit", "CHANGELOG.md"))
-        self.assertEqual(self.arten("Alle Tests sind grün.", *nur_doku), [])  # Doku entwertet den Lauf nicht
+        self.assertEqual(self.arten("Alle Tests sind grün.", *nur_doku), [])  # docs do not invalidate the run
         self.assertEqual(self.arten("Alle Tests sind grün.", ("edit", "a.py"), ("bash", "pytest -q", False)), ["Tests"])
         self.assertEqual(self.arten("Alle Tests sind grün.", ("edit", "a.py"), ("bash", "pytest -q", True)), [])
         self.assertEqual(self.arten("Die 11 Tests laufen durch.", ("edit", "a.py"), ("bash", "npm test", True)), [])
@@ -99,20 +99,20 @@ class Aussagen(unittest.TestCase):
         (Path(self.projekt) / "docs").mkdir()
         (Path(self.projekt) / "docs" / "plan.md").write_text("x", encoding="utf-8")
         self.assertEqual(self.arten("`docs/plan.md` ist erstellt."), [])
-        self.assertEqual(self.arten("`plan.md` ist erstellt."), [])  # liegt tiefer im Projekt
-        self.assertEqual(self.arten("Die Datei `README.md` wird im nächsten Schritt erstellt."), [])  # Zukunft
-        self.assertEqual(self.arten("Der Release-Branch `release/4.20.0` ist angelegt."), [])  # ein Zweig
+        self.assertEqual(self.arten("`plan.md` ist erstellt."), [])  # sits deeper in the project
+        self.assertEqual(self.arten("Die Datei `README.md` wird im nächsten Schritt erstellt."), [])  # future
+        self.assertEqual(self.arten("Der Release-Branch `release/4.20.0` ist angelegt."), [])  # a branch
         self.assertEqual(self.arten("Das Tag `v1.10.0` ist erstellt."), [])
-        self.assertEqual(self.arten("Ich habe `daten/export.mp3` angelegt."), ["Datei"])  # Ziffer in der Endung
+        self.assertEqual(self.arten("Ich habe `daten/export.mp3` angelegt."), ["Datei"])  # digit in the extension
 
     def test_ohne_behauptung_wird_das_protokoll_nicht_gelesen(self):
         self.assertEqual(belege.pruefe("Fertig, schau es dir an.", "/gibt/es/nicht.jsonl", self.projekt), [])
-        self.assertEqual(belege.pruefe("Tests sind grün.", "/gibt/es/nicht.jsonl", self.projekt), [])  # unlesbar: still
+        self.assertEqual(belege.pruefe("Tests sind grün.", "/gibt/es/nicht.jsonl", self.projekt), [])  # unreadable
         self.assertEqual(belege.pruefe(None, None, self.projekt), [])
 
 
 class StopHook(unittest.TestCase):
-    """Der Stop-Hook als Prozess: standardmäßig melden, auf Wunsch einmal je Sitzung sperren."""
+    """The Stop hook as a process: report by default, block once per session on request."""
 
     def setUp(self):
         self._ordner = tempfile.TemporaryDirectory()
@@ -160,7 +160,7 @@ class StopHook(unittest.TestCase):
         self.assertEqual(antwort["decision"], "block")
         self.assertIn("Tests", antwort["reason"])
         antwort = self.stop("Alle Tests sind grün.", ("edit", "a.py"), belege="sperren")
-        self.assertNotIn("decision", antwort)  # zweites Mal in derselben Sitzung: nur noch melden
+        self.assertNotIn("decision", antwort)  # second time in the same session: report only
         self.assertIn("ohne Beleg", antwort["systemMessage"])
 
     def test_veralteter_beleg_steht_nur_im_bautagebuch(self):
@@ -171,7 +171,7 @@ class StopHook(unittest.TestCase):
     def test_belegt_aus_und_schattenlauf_bleiben_still(self):
         self.assertIsNone(self.stop("Alle Tests sind grün.", ("edit", "a.py"), ("bash", "pytest", True)))
         self.assertIsNone(self.stop("Alle Tests sind grün.", ("edit", "a.py"), belege="aus"))
-        self.assertFalse((Path(self.projekt) / ".polier").exists())  # ohne Fund entsteht nichts im Projekt
+        self.assertFalse((Path(self.projekt) / ".polier").exists())  # no finding, no files in the project
         self.assertIsNone(self.stop("Alle Tests sind grün.", ("edit", "a.py"), modus="schatten"))
         self.assertEqual(len(self.tagebuch()), 1)
 

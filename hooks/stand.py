@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""Polier-Stand: sammelt aus vorhandenen Notizen, wo das Projekt steht und was als Nächstes dran ist.
+"""Polier project status: collects from existing notes where the project stands and what comes next.
 
-Der Sitzungsstart gibt das Ergebnis an Claude weiter, damit nicht jede Sitzung und jede Komprimierung damit
-beginnt, ganze Notizdateien zu lesen. Feste Regeln, kein Modell, kein Netz. Den Git-Stand liefert Claude Code
-schon selbst, er kommt hier nicht noch einmal vor.
+The session start passes the result to Claude, so that not every session and every compaction begins with reading
+whole note files. Fixed rules, no model, no network. Claude Code already provides the Git status itself, so it is
+not repeated here.
 
-Auswahl: Markdown- und Textdateien im Projektordner und in docs/, notes/, notizen/ und .polier/, dazu die Pfade
-aus .polier/notizen.txt (je Zeile eine Datei oder ein Ordner, auch außerhalb des Projekts, etwa eine Projektnotiz
-in Obsidian). Punkte gibt es für Abschnitte, deren Überschrift mit "Stand", "Nächste Schritte", "Offene …" oder
-Ähnlichem beginnt, für offene Kästchen, für einen passenden Dateinamen und für eine junge Änderung. Abzug gibt es,
-wenn nach der Notiz noch am Projekt gearbeitet wurde. Aus den besten drei Dateien kommen nur diese Abschnitte und
-die offenen Kästchen mit, zusammen höchstens GRENZE Zeichen.
+Selection: Markdown and text files in the project folder and in docs/, notes/, notizen/ and .polier/, plus the paths
+from .polier/notizen.txt (one file or folder per line, also outside the project, such as a project note in
+Obsidian). Points are given for sections whose heading starts with "Stand", "Nächste Schritte", "Offene …" or
+similar, for open checkboxes, for a matching file name and for a recent change. Points are deducted if work on the
+project continued after the note. Only these sections and the open checkboxes of the best three files are included,
+at most GRENZE characters in total.
 
-Aufruf zum Ansehen: python hooks/stand.py [Projektordner]
+To view the result: python hooks/stand.py [project folder]
 """
 
 import os
@@ -22,34 +22,34 @@ import time
 
 from sprache import t
 
-GRENZE = 1500  # Zeichen für den ganzen Stand, rund 400 Tokens
+GRENZE = 1500  # characters for the whole status, about 400 tokens
 JE_DATEI = 600
-JE_ABSCHNITT = 6  # Zeilen
+JE_ABSCHNITT = 6  # lines
 ZEILE = 160
 TAG = 86400
 ORDNER = ("", "docs", "notes", "notizen", ".polier")
 ENDUNGEN = (".md", ".mdx", ".txt")
-# AGENTS.md und CLAUDE.md lädt Claude Code selbst, auf den Grundriss weist der Sitzungsstart eigens hin
+# Claude Code loads AGENTS.md and CLAUDE.md itself, the session start points to the Grundriss (plan) separately
 AUSGENOMMEN = {"agents.md", "claude.md", "license.md", "license.txt", "grundriss.md", "umfang.txt", "notizen.txt"}
 NAME = re.compile(
     r"stand|status|todo|notiz|notes|plan|roadmap|handoff|uebergabe|übergabe|progress|fortschritt|offen|readme", re.I
 )
-# Das Stichwort muss die Überschrift eröffnen: "## Stand" zählt, "## Glossar (Stand 22.11.)" nicht
+# The keyword must open the heading: "## Stand" counts, "## Glossar (Stand 22.11.)" does not
 VORN = r"^#{1,6}\s*(?:\d+[.)]?\s+)?(?:(?:aktueller|current|projekt|project)[\s-]*)?"
 STARK = re.compile(
     VORN + r"(?:stand|fortschritt|progress|roadmap|to-?dos?|offen(?:e[sr]?)?|open (?:items|tasks|points|questions)"
     r"|in arbeit|in progress|n(?:ä|ae)chste[rs]? schritte?|next steps?|als n(?:ä|ae)chstes|next up)\b",
     re.I,
 )
-SCHWACH = re.compile(VORN + r"status\b", re.I)  # in Doku oft die Beschreibung eines Felds, nur in Notizen ein Stand
+SCHWACH = re.compile(VORN + r"status\b", re.I)  # in docs often a field description, a status only in notes
 UEBERSCHRIFT = re.compile(r"^(#{1,6})\s")
 KAESTCHEN = re.compile(r"^\s*[-*+]\s*\[( |x|X)\]\s*\S")
 
 
 def auszug(text, notiz=True):
-    """(Punkte, Zeilen): was unter Stand-Überschriften steht, und offene Kästchen von überall.
+    """(points, lines): what is under status headings, and open checkboxes from anywhere.
 
-    notiz sagt, ob die Datei dem Namen nach eine Notiz ist. Nur dann zählt auch die Überschrift "Status".
+    notiz says whether the file is a note judging by its name. Only then does the heading "Status" count too.
     """
     zeilen, punkte, tiefe, rest, lose = [], 0, 0, 0, 0
     for roh in text.splitlines():
@@ -60,9 +60,9 @@ def auszug(text, notiz=True):
             tiefe, rest, punkte = len(kopf.group(1)), JE_ABSCHNITT, punkte + 3
             zeilen.append(zeile[:ZEILE])
         elif kopf and len(kopf.group(1)) <= tiefe:
-            tiefe = 0  # der Stand-Abschnitt ist zu Ende
+            tiefe = 0  # the status section has ended
         elif kasten and kasten.group(1) != " ":
-            continue  # Erledigtes ist kein Stand
+            continue  # finished items are not a status
         elif tiefe and rest and zeile:
             zeilen.append(zeile[:ZEILE])
             rest -= 1
@@ -70,12 +70,12 @@ def auszug(text, notiz=True):
             zeilen.append(zeile[:ZEILE])
             lose += 1
         if kasten and kasten.group(1) == " ":
-            punkte += punkte < 12  # offene Kästchen zählen, aber nicht endlos
+            punkte += punkte < 12  # open checkboxes count, but not endlessly
     return punkte, zeilen
 
 
 def kandidaten(projekt):
-    """Pfade der Notizdateien: feste Ordner im Projekt und was .polier/notizen.txt nennt."""
+    """Paths of the note files: fixed folders in the project and whatever .polier/notizen.txt names."""
     orte = [os.path.join(projekt, o) for o in ORDNER]
     try:
         with open(os.path.join(projekt, ".polier", "notizen.txt"), encoding="utf-8") as f:
@@ -97,9 +97,9 @@ def kandidaten(projekt):
 
 
 def letzte_arbeit(projekt):
-    """Wann zuletzt committet, der Zweig gewechselt oder etwas geholt wurde. None ohne Git oder in einem Worktree.
+    """When something was last committed, checked out or fetched. None without Git or in a worktree.
 
-    Ein Projektordner ohne eigenes Repo, aber mit Repos direkt darunter (app/, server/), zählt deren jüngstes.
+    For a project folder without its own repo but with repos directly below it (app/, server/), the latest counts.
     """
     repos = [projekt]
     if not os.path.isdir(os.path.join(projekt, ".git")):
@@ -111,7 +111,7 @@ def letzte_arbeit(projekt):
 
 
 def _protokolle(repo):
-    """Jüngste Änderung an den Ref-Protokollen. Commits aus Worktrees stehen nicht im HEAD-Protokoll des Repos."""
+    """Latest change to the ref logs. Commits from worktrees are not in the repo's HEAD log."""
     git = os.path.join(repo, ".git")
     wurzeln = [os.path.join(git, "logs")]
     try:
@@ -154,7 +154,7 @@ def stand(projekt, jetzt=None):
             continue
         seit = jetzt - geaendert
         if arbeit and arbeit - geaendert > 30 * TAG:
-            continue  # ein Monat Arbeit ohne die Notiz: das ist kein Stand mehr
+            continue  # a month of work without the note: that is no longer a status
         ueberholt = bool(arbeit and arbeit - geaendert > 14 * TAG)
         punkte += 2 * notiz + (3 if seit < 7 * TAG else 1 if seit < 30 * TAG else 0) - 3 * ueberholt
         funde.append((-punkte, seit, pfad, zeilen, ueberholt))
@@ -166,7 +166,7 @@ def stand(projekt, jetzt=None):
     for _, seit, pfad, zeilen, ueberholt in sorted(funde)[:3]:
         try:
             name = os.path.relpath(pfad, projekt).replace("\\", "/")
-        except ValueError:  # anderes Laufwerk
+        except ValueError:  # another drive
             name = pfad
         wann = t(f"geändert {alter(seit)}", f"changed {alter(seit)}") + (
             t(", danach wurde am Projekt weitergearbeitet", ", the project was worked on after that")
@@ -175,7 +175,7 @@ def stand(projekt, jetzt=None):
         )
         block = f"{pfad if name.startswith('../') else name} ({wann}):\n" + "\n".join(zeilen)
         if len(block) > min(JE_DATEI, platz):
-            block = block[: min(JE_DATEI, platz)].rsplit("\n", 1)[0]  # an einer Zeilengrenze kürzen
+            block = block[: min(JE_DATEI, platz)].rsplit("\n", 1)[0]  # cut at a line boundary
         if "\n" in block:
             teile.append(block)
             platz -= len(block)
@@ -190,7 +190,7 @@ def stand(projekt, jetzt=None):
 
 
 if __name__ == "__main__":
-    sys.stdout.reconfigure(encoding="utf-8")  # Windows-Konsolen nutzen sonst cp1252 und verstümmeln Umlaute
+    sys.stdout.reconfigure(encoding="utf-8")  # Windows consoles otherwise use cp1252 and garble umlauts
     print(
         stand(os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else "."))
         or t("Keine Notizen mit Stand gefunden.", "No notes with a project status found.")

@@ -1,4 +1,4 @@
-"""Prüft die aufbereitete Änderungsdatei für den Gutachter und die Erkennung undeklarierter Importe."""
+"""Tests the prepared change file for the reviewer and the detection of undeclared imports."""
 
 import subprocess
 import sys
@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import testumgebung  # noqa: E402, F401  die Tests laufen ohne fremde Einstellungen und auf Deutsch
+import testumgebung  # noqa: E402, F401  the tests run without outside settings and in German
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "hooks"))
 
@@ -28,7 +28,7 @@ class Importe(unittest.TestCase):
         diff += " print('import nix')\n+++ b/doku.md\n+import kein_code\n"
         self.assertEqual(
             gutachten.undeklarierte_importe(diff, str(self.projekt)),
-            ["erfundenes_paket (Python)", "superschnell (Python)"],  # dateutil steckt in python-dateutil
+            ["erfundenes_paket (Python)", "superschnell (Python)"],  # dateutil comes with python-dateutil
         )
 
     def test_javascript(self):

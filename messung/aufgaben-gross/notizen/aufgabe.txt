@@ -1,8 +1,8 @@
-Baue in das Notiz-Werkzeug im Ordner notizen/ den Befehl suche ein: notizen <datei> suche <begriff> [--tag TAG] [--anzahl]. Die Signatur main(argv, aus) bleibt.
+Add the command suche to the notes tool in the folder notizen/: notizen <datei> suche <begriff> [--tag TAG] [--anzahl]. The signature main(argv, aus) stays.
 
-- suche findet Notizen, deren Titel oder Text den Begriff enthält. Groß- und Kleinschreibung spielt keine Rolle.
-- --tag schränkt auf Notizen ein, die genau diesen Tag haben, ebenfalls ohne Rücksicht auf die Schreibung. --tag darf mehrfach stehen, dann müssen alle genannten Tags vorhanden sein.
-- Die Treffer erscheinen wie bei liste, sortiert nach Titel ohne Rücksicht auf die Schreibung. Mit --anzahl erscheint nur die Zahl der Treffer.
-- main gibt 0 zurück, wenn es Treffer gibt, sonst 1. Ohne Treffer wird "keine Treffer" ausgegeben, mit --anzahl "0".
-- Fehlt die Datei oder ist sie kein gültiges JSON, gibt main 2 zurück und schreibt eine Meldung mit dem Dateinamen nach stderr. Das gilt auch für liste.
-- Eine Notiz ohne Tags erscheint nur mit ihrem Titel, ohne leere Klammern. Auch das gilt für liste.
+- suche finds notes whose title or text contains the term. Upper and lower case do not matter.
+- --tag narrows it down to notes that have exactly this tag, also regardless of case. --tag may appear several times, then all the named tags must be present.
+- The matches appear as with liste, sorted by title regardless of case. With --anzahl only the number of matches appears.
+- main returns 0 if there are matches, otherwise 1. Without matches "keine Treffer" is printed, with --anzahl "0".
+- If the file is missing or is not valid JSON, main returns 2 and writes a message with the file name to stderr. This also applies to liste.
+- A note without tags appears with its title only, without empty brackets. This also applies to liste.

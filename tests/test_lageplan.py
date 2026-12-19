@@ -1,4 +1,4 @@
-"""Prüft den Lageplan (Karte des Codes) und was Subagenten beim Start mitbekommen."""
+"""Tests the code map and what subagents are given at start."""
 
 import os
 import shutil
@@ -59,7 +59,7 @@ class Lageplan(Projekt):
         self.schreibe("kasse/prüfung.py", "def pruefe():\n    pass\n")
         text = lageplan.lageplan(str(self.projekt))
         self.assertIn(f"aus {lageplan.AB + 1} Quelldateien", text)
-        self.assertIn(".py (pruefe)", text)  # macOS zerlegt das ü im Dateinamen, deshalb nur der Rest
+        self.assertIn(".py (pruefe)", text)  # macOS decomposes the ü in the file name, hence only the rest
         self.assertIn("; teil0.py (tue_0, Ding0); teil1.py (tue_1, Ding1)", text)
         for fremd in ("test_kasse", "versteckt", "gebaut", "README"):
             self.assertNotIn(fremd, text)
@@ -76,12 +76,12 @@ class Lageplan(Projekt):
         text = lageplan.lageplan(str(self.projekt))
         self.assertLessEqual(len(text), lageplan.GRENZE)
         self.assertIn("modul0.py (funktion_0_0", text)
-        self.assertIn("modul9.py (funktion_9_0", text)  # jede Datei bekommt einen Namen, bevor eine zwei bekommt
+        self.assertIn("modul9.py (funktion_9_0", text)  # every file gets one name before any gets two
 
     def test_grosse_projekte_bekommen_keinen(self):
         for ordner in ("app/src/domain", "app/src/modules", "server/src", "admin/src/views"):
             self.quellen(60, ordner)
-        self.assertIsNone(lageplan.lageplan(str(self.projekt)))  # ein Überblick nur über Ordner sparte nichts
+        self.assertIsNone(lageplan.lageplan(str(self.projekt)))  # an overview of folders alone would save nothing
 
 
 class Sitzungsstart(Projekt):
@@ -117,7 +117,7 @@ class Subagent(Projekt):
         self.assertTrue(text.startswith("Hinweis von Polier, nur zur Einordnung des Projekts. Dein Auftrag bleibt"))
         self.assertIn("nur an diesen Dateien vor (.polier/umfang.txt): kasse/**, tests/.", text)
         self.assertIn("- [ ] Belege drucken", text)
-        self.assertNotIn("Abnahme", text)  # die prüft die Hauptsitzung, nicht der Subagent
+        self.assertNotIn("Abnahme", text)  # checked by the main session, not the subagent
 
     def test_gutachter_bleibt_kalt(self):
         self.schreibe("NOTES.md", NOTIZ)
@@ -133,7 +133,7 @@ class Subagent(Projekt):
 
 
 class ZumAuftrag(Projekt):
-    """Große Projekte bekommen keinen ganzen Lageplan, ihre Subagenten dafür einen zum Auftrag."""
+    """Large projects do not get a full code map; their subagents get one for the task instead."""
 
     def setUp(self):
         super().setUp()
@@ -147,8 +147,8 @@ class ZumAuftrag(Projekt):
     def test_waehlt_nach_pfad_namen_und_inhalt(self):
         text = lageplan.zum_auftrag(str(self.projekt), "Finde heraus, wo ein Beleg gedruckt wird.")
         self.assertTrue(text.startswith("Lageplan von Polier zu diesem Auftrag: von 243 Quelldateien"))
-        self.assertIn("kasse/ beleg.py (drucke_beleg, lade)", text)  # der passende Name zuerst, höchstens zwei
-        self.assertIn("lager/ inventur.py (zaehle)", text)  # das Wort steht dort nur im Inhalt
+        self.assertIn("kasse/ beleg.py (drucke_beleg, lade)", text)  # the matching name first, two at most
+        self.assertIn("lager/ inventur.py (zaehle)", text)  # there, the word appears only in the content
         self.assertNotIn("regal.py", text)
         self.assertNotIn("teil0.py", text)
         self.assertLessEqual(len(text), lageplan.GRENZE)
@@ -158,7 +158,7 @@ class ZumAuftrag(Projekt):
         self.assertNotIn("beleg.py", text)
         self.assertIn("inventur.py", text)
         text = lageplan.zum_auftrag(str(self.projekt), "In inventur.py fehlt etwas zum Beleg, und was macht teil3.py?")
-        self.assertNotIn("inventur.py", text)  # der Dateiname allein reicht, wenn es ihn nur einmal gibt
+        self.assertNotIn("inventur.py", text)  # the file name alone is enough if it exists only once
         self.assertIn("beleg.py", text)
 
     def test_nichts_ohne_passende_woerter_und_in_kleinen_projekten(self):
@@ -166,7 +166,7 @@ class ZumAuftrag(Projekt):
         kleines = self.projekt / "kasse"
         for n in range(lageplan.AB):
             self.schreibe(f"kasse/beleg{n}.py", "def drucke_beleg():\n    pass\n")
-        self.assertIsNone(lageplan.zum_auftrag(str(kleines), "Wo wird ein Beleg gedruckt?"))  # passt ganz
+        self.assertIsNone(lageplan.zum_auftrag(str(kleines), "Wo wird ein Beleg gedruckt?"))  # fits as a whole
 
     def test_index_spart_das_lesen_und_merkt_aenderungen(self):
         auftrag = "Finde heraus, wo ein Beleg gedruckt wird."
@@ -181,7 +181,7 @@ class ZumAuftrag(Projekt):
             self.schreibe("lager/regal.py", "def drucke_beleg_ins_regal():\n    pass\n")
             with mock.patch.object(lageplan, "namen", wraps=lageplan.namen) as gelesen:
                 self.assertIn("regal.py", lageplan.zum_auftrag(str(self.projekt), auftrag))
-            self.assertEqual(gelesen.call_count, 1)  # nur die geänderte Datei
+            self.assertEqual(gelesen.call_count, 1)  # only the changed file
             next(daten.glob("lageplan-*.json")).write_text("kaputt", encoding="utf-8")
             self.assertIn("regal.py", lageplan.zum_auftrag(str(self.projekt), auftrag))
 
@@ -193,11 +193,11 @@ class ZumAuftrag(Projekt):
         with mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": str(daten)}):
             with mock.patch.object(lageplan.time, "monotonic", side_effect=lambda: next(uhr)):
                 with mock.patch.object(lageplan, "ZEIT", 100):
-                    self.assertIsNone(lageplan.zum_auftrag(str(self.projekt), auftrag))  # 243 Dateien, Zeit für 100
+                    self.assertIsNone(lageplan.zum_auftrag(str(self.projekt), auftrag))  # 243 files, time for 100
                     self.assertIsNone(lageplan.zum_auftrag(str(self.projekt), auftrag))
                     self.assertIn("beleg.py", lageplan.zum_auftrag(str(self.projekt), auftrag))
         with mock.patch.object(lageplan, "ZEIT", -1):
-            self.assertIsNone(lageplan.zum_auftrag(str(self.projekt), auftrag))  # ohne Index: kein Lageplan
+            self.assertIsNone(lageplan.zum_auftrag(str(self.projekt), auftrag))  # without an index: no code map
 
     def test_hook_haengt_ihn_an_den_auftrag(self):
         eingabe = {
@@ -206,11 +206,11 @@ class ZumAuftrag(Projekt):
             "tool_input": {"prompt": "Wo wird ein Beleg gedruckt?", "description": "Suche", "subagent_type": "Explore"},
         }
         ausgabe = hook("agentenbudget.py", eingabe, self.projekt)
-        self.assertNotIn("permissionDecision", ausgabe)  # die Entscheidung bleibt, wo sie war
+        self.assertNotIn("permissionDecision", ausgabe)  # the decision stays where it was
         neu = ausgabe["updatedInput"]
         self.assertTrue(neu["prompt"].startswith("Wo wird ein Beleg gedruckt?\n\nLageplan von Polier zu diesem"))
         self.assertIn("drucke_beleg", neu["prompt"])
-        self.assertEqual((neu["description"], neu["subagent_type"]), ("Suche", "Explore"))  # ersetzt die ganze Eingabe
+        self.assertEqual((neu["description"], neu["subagent_type"]), ("Suche", "Explore"))  # replaces the whole input
 
     def test_hook_laesst_gutachter_und_abgeschaltetes_in_ruhe(self):
         eingabe = {"tool_name": "Agent", "tool_input": {"prompt": "Wo wird ein Beleg gedruckt?"}}

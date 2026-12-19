@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Polier-Komprimierung: sagt Claude Code, was die Zusammenfassung eines langen Gesprächs behalten soll.
+"""Polier compaction (Komprimierung): tells Claude Code what the summary of a long conversation should keep.
 
-PreCompact-Hook. Was er auf stdout schreibt, wird zur Anweisung für die Zusammenfassung. Ohne das weiß Claude
-nach der Komprimierung oft nicht mehr, wie weit der Bauplan umgesetzt ist, und erkundet das Projekt neu.
-Schreibt nur in Projekten mit .polier/grundriss.md etwas.
-Nur Python-Standardbibliothek.
+PreCompact hook. What it writes to stdout becomes the instruction for the summary. Without it, Claude often no
+longer knows after compaction how far the plan has been built, and explores the project again.
+Only writes something in projects with .polier/grundriss.md.
+Python standard library only.
 """
 
 import json
@@ -15,7 +15,7 @@ from sprache import t
 
 
 def letzte_abnahme(ordner):
-    """Die Namen der Kriterien, die bei der letzten Abnahme rot waren. Leer, wenn sie grün war oder nie lief."""
+    """The names of the criteria that were red in the last acceptance check. Empty if it was green or never ran."""
     try:
         with open(os.path.join(ordner, "bautagebuch.jsonl"), "rb") as f:
             f.seek(max(0, os.path.getsize(f.name) - 20_000))
@@ -63,7 +63,7 @@ def main():
         sys.exit(0)
     text = anweisung(projekt)
     if text:
-        sys.stdout.buffer.write(text.encode("utf-8"))  # als Bytes: Windows-Konsolen nutzen sonst cp1252
+        sys.stdout.buffer.write(text.encode("utf-8"))  # as bytes: Windows consoles use cp1252 otherwise
     sys.exit(0)
 
 

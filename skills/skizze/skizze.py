@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Polier-Skizze: baut aus .polier/skizze.json einen klickbaren Ablauf als eine HTML-Datei.
+"""Polier sketch: builds a clickable flow as a single HTML file from .polier/skizze.json.
 
-Claude beschreibt nur die Abläufe als JSON. Layout, Navigation, Tastaturbedienung und Dark Mode kommen von hier,
-sind also in jeder Skizze gleich gut und kosten keine Tokens.
+Claude only describes the flows as JSON. Layout, navigation, keyboard control and dark mode come from here,
+so they are equally good in every sketch and cost no tokens.
 
-Aufruf: python skizze.py [Projektordner]. Exit-Code 1 mit einer Liste, wenn die Beschreibung Lücken hat.
+Usage: python skizze.py [project folder]. Exit code 1 with a list if the description has gaps.
 
-Format von .polier/skizze.json:
+Format of .polier/skizze.json:
 {"projekt": "Name", "ablaeufe": [{"name": "…", "rolle": "…", "schritte": [
-  {"titel": "Was die Person sieht", "text": "optional", "felder": [{"name": "Feld", "wert": "Beispiel"}],
-   "aktion": "Verb der Handlung, führt zum nächsten Schritt", "regel": "optional, Regel aus dem Grundriss",
-   "fehler": [{"aktion": "Was den Fehler auslöst", "titel": "Was schiefging", "meldung": "Fehlertext mit Ausweg",
-               "zurueck": "optional, Beschriftung für den Weg zurück"}]}]}]}
+  {"titel": "What the person sees", "text": "optional", "felder": [{"name": "Field", "wert": "Example"}],
+   "aktion": "Verb for the action, leads to the next step", "regel": "optional, rule from the plan",
+   "fehler": [{"aktion": "What triggers the error", "titel": "What went wrong", "meldung": "Error text with a way out",
+               "zurueck": "optional, label for the way back"}]}]}]}
 """
 
 import html
@@ -70,7 +70,7 @@ zeige(location.hash.slice(1));
 
 
 def pruefe(daten):
-    """Gibt die Lücken der Beschreibung zurück, in Worten, die Claude direkt beheben kann."""
+    """Returns the gaps in the description, in words that Claude can act on directly."""
     if not isinstance(daten, dict) or not isinstance(daten.get("ablaeufe"), list) or not daten["ablaeufe"]:
         return [
             t(
@@ -115,7 +115,7 @@ def pruefe(daten):
 
 
 def baue(daten):
-    """Gibt (HTML, Anzahl Bildschirme, Anzahl Fehlerfälle) zurück."""
+    """Returns (HTML, number of screens, number of error cases)."""
     e = html.escape
     navigation, bildschirme, fehlerzahl = [], [], 0
     for a, ablauf in enumerate(daten["ablaeufe"], 1):
@@ -187,7 +187,7 @@ def baue(daten):
 
 def main():
     for strom in (sys.stdout, sys.stderr):
-        strom.reconfigure(encoding="utf-8")  # Windows-Konsolen nutzen sonst cp1252 und verstümmeln Umlaute
+        strom.reconfigure(encoding="utf-8")  # Windows consoles otherwise use cp1252 and garble umlauts
     ordner = Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve() / ".polier"
     try:
         daten = json.loads((ordner / "skizze.json").read_text(encoding="utf-8"))

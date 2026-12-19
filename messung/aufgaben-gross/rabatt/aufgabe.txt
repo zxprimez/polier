@@ -1,1 +1,1 @@
-Rabatte über 100 % ergeben negative Beträge, zum Beispiel wird aus 50,00 Euro mit 120 % Rabatt -10,00 Euro. Ein Rabatt über 100 % oder unter 0 % ist ein Eingabefehler und muss mit ValueError abgelehnt werden. Behebe das.
+Discounts over 100 % produce negative amounts, for example 50.00 euros with a 120 % discount becomes -10.00 euros. A discount over 100 % or below 0 % is an input error and must be rejected with a ValueError. Fix that.

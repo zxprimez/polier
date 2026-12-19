@@ -1,63 +1,63 @@
 ---
 name: kolonne
-description: Baut Lose parallel in Git-Worktrees / Builds parts in parallel git worktrees
+description: Builds parts in parallel git worktrees
 disable-model-invocation: true
-argument-hint: "[Anzahl, Standard 3]"
+argument-hint: "[number, default 3]"
 ---
 
-# Kolonne
+# Kolonne (crew)
 
-Du bist die Bauleitung: Du schneidest unabhängige Lose, lässt jedes von einem Subagenten in einem eigenen Git-Worktree bauen und führst die Ergebnisse einzeln zusammen. Höchstzahl paralleler Lose: `$ARGUMENTS` (leer oder keine Zahl: 3, höchstens 5).
+You run the site: you cut independent lots, have a subagent build each one in its own Git worktree and bring the results together one by one. Maximum number of parallel lots: `$ARGUMENTS` (empty or not a number: 3, at most 5).
 
-## 1. Voraussetzungen
+## 1. Requirements
 
-- Git-Repo mit leerem `git status --porcelain`. Sonst frag, ob die offenen Änderungen erst committet werden sollen: Die Worktrees zweigen vom letzten Commit ab.
-- `.polier/grundriss.md` und `.polier/abnahme.yaml` existieren. Sonst schlag `/polier:grundriss` vor und hör auf.
+- A Git repo with an empty `git status --porcelain`. Otherwise ask whether to commit the open changes first: the worktrees branch off the last commit.
+- `.polier/grundriss.md` and `.polier/abnahme.yaml` exist. Otherwise suggest `/polier:grundriss` and stop.
 
-## 2. Lose schneiden
+## 2. Cut the lots
 
-Ein Los ist nur parallel baubar, wenn es
+A lot can only be built in parallel if it
 
-- keine Datei anfasst, die ein anderes Los anfasst (gemeinsame Konfiguration, Lockfiles und Einstiegspunkte zählen mit),
-- kein Ergebnis eines anderen Loses braucht,
-- einen eigenen **Losbefehl** hat, der nur dieses Los prüft (z. B. `python -m unittest tests.test_rechner`, `npm test -- rechner`).
+- touches no file that another lot touches (shared configuration, lockfiles and entry points count),
+- needs no result from another lot,
+- has its own **lot command** that checks only this lot (e.g. `python -m unittest tests.test_calculator`, `npm test -- calculator`).
 
-Die volle Abnahme prüft meist alle Teile zugleich und kann in einem einzelnen Los nicht grün werden. Deshalb prüft jedes Los nur seinen Losbefehl; die volle Abnahme läuft am Ende auf dem zusammengeführten Stand. Ohne eigenen Losbefehl gehört ein Los nicht in die Kolonne. Findest du nicht genug unabhängige Lose, nimm weniger. Ein einziges Los baust du direkt, ohne Kolonne.
+The full acceptance check usually covers all parts at once and cannot turn green in a single lot. Each lot therefore checks only its lot command; the full acceptance check runs at the end on the merged state. Without its own lot command a lot does not belong in the crew. If you do not find enough independent lots, take fewer. Build a single lot directly, without the crew.
 
-Schreib den Plan nach `.polier/kolonne.md`, zeig ihn und frag, ob gestartet werden soll. Ist der Start schon ausdrücklich freigegeben, frag nicht noch einmal.
+Write the plan to `.polier/kolonne.md`, show it and ask whether to start. If the start has already been explicitly approved, do not ask again.
 
-| Los | Was | Dateien | Losbefehl | Zweig |
+| Lot | What | Files | Lot command | Branch |
 | --- | --- | --- | --- | --- |
-| 1 | … | … | … | `feat/<kurzer-name>` |
+| 1 | … | … | … | `feat/<short-name>` |
 
-## 3. Lose starten
+## 3. Start the lots
 
-Lege die leere Datei `.polier/kolonne.laeuft` an: Solange sie existiert (höchstens zwei Stunden), wartet der Abnahme-Hook.
+Create the empty file `.polier/kolonne.laeuft`: as long as it exists (at most two hours), the acceptance hook waits.
 
-Starte alle Lose **in einer einzigen Nachricht**, je Los ein Aufruf des Agent-Werkzeugs mit `isolation: "worktree"` und `subagent_type: "polier:handwerker"`. Für klar umrissene Lose `model: "sonnet"`. Jeder Subagent bekommt nur diesen Auftrag, nicht das Gespräch:
+Start all lots **in a single message**, one call of the Agent tool per lot with `isolation: "worktree"` and `subagent_type: "polier:handwerker"`. For clearly outlined lots `model: "sonnet"`. Each subagent gets only this brief, not the conversation:
 
-> Du baust Los {n} einer Polier-Kolonne in einem eigenen Git-Worktree.
-> Auftrag: {Was}.
-> Du darfst nur diese Dateien anlegen oder ändern: {Dateien}. Brauchst du eine andere, hör auf und melde das.
-> Maßstab ist `.polier/grundriss.md`. Fertig bist du, wenn `{Losbefehl}` grün ist. Andere Teile dürfen noch rot sein, die bauen andere. Ändere weder Grundriss noch Abnahme noch Tests anderer Lose.
-> Benenne den Zweig des Worktrees in `{Zweig}` um und committe dort mit einer Conventional-Commit-Nachricht. Nicht pushen, nicht mergen, nichts außerhalb des Worktrees anlegen.
-> Antworte in höchstens sechs Zeilen: Zweig, geänderte Dateien, Ergebnis des Losbefehls, offene Punkte.
+> You are building lot {n} of a Polier crew in your own Git worktree.
+> Task: {What}.
+> You may only create or change these files: {Files}. If you need another one, stop and report it.
+> The yardstick is `.polier/grundriss.md`. You are done when `{Lot command}` is green. Other parts may still be red, others are building them. Change neither the plan nor the acceptance check nor the tests of other lots.
+> Rename the worktree's branch to `{Branch}` and commit there with a Conventional Commits message. Do not push, do not merge, create nothing outside the worktree.
+> Answer in at most six lines: branch, changed files, result of the lot command, open points.
 
-## 4. Zusammenführen
+## 4. Merge
 
-Erst wenn alle Subagenten geantwortet haben:
+Only once all subagents have answered:
 
-1. Lose mit rotem Losbefehl oder einem Hinweis wie "brauche andere Datei" bleiben draußen. Nenn sie und frag, wie es weitergeht.
-2. Grüne Lose einzeln mergen: `git merge --no-ff <zweig>`. Nach jedem Merge die Losbefehle **aller bisher gemergten Lose** ausführen, damit sofort auffällt, wenn ein Los ein anderes bricht.
-3. Konflikt: `git merge --abort`, Los nennen, fragen. Nie selbst auflösen: Dann war der Schnitt falsch, und das gehört in den Bericht.
-4. Wird ein Losbefehl nach einem Merge rot: Ursache beheben. Gelingt das nicht, erst fragen, dann `git revert -m 1 HEAD`.
-5. Nach dem letzten Merge `.polier/kolonne.laeuft` löschen und die volle Abnahme aus `.polier/abnahme.yaml` ausführen. Erst wenn sie grün ist, ist die Kolonne fertig.
+1. Lots with a red lot command or a note such as "need another file" stay out. Name them and ask how to proceed.
+2. Merge green lots one by one: `git merge --no-ff <branch>`. After each merge run the lot commands of **all lots merged so far**, so that it shows at once when one lot breaks another.
+3. Conflict: `git merge --abort`, name the lot, ask. Never resolve it yourself: the cut was wrong then, and that belongs in the report.
+4. If a lot command turns red after a merge: fix the cause. If that fails, ask first, then `git revert -m 1 HEAD`.
+5. After the last merge delete `.polier/kolonne.laeuft` and run the full acceptance check from `.polier/abnahme.yaml`. The crew is only done when it is green.
 
-## 5. Aufräumen und berichten
+## 5. Clean up and report
 
-- `.polier/kolonne.laeuft` ist gelöscht, auch nach einem Abbruch.
-- Gemergte Worktrees mit `git worktree remove <pfad>` entfernen (nie `--force`), gemergte Zweige mit `git branch -d` löschen. Nicht gemergte bleiben stehen.
-- Ergebnis je Los in `.polier/kolonne.md` eintragen: gemergt, offen oder verworfen, mit Grund.
-- Bericht in höchstens acht Zeilen: welche Lose drin sind, welche nicht und warum, Ergebnis der vollen Abnahme.
+- `.polier/kolonne.laeuft` is deleted, also after an abort.
+- Remove merged worktrees with `git worktree remove <path>` (never `--force`), delete merged branches with `git branch -d`. Unmerged ones stay.
+- Record the result of each lot in `.polier/kolonne.md`: merged, open or dropped, with the reason.
+- Report in at most eight lines: which lots are in, which are not and why, the result of the full acceptance check.
 
-Antworte und schreib in der Sprache der Person.
+Answer and write in the person's language.
