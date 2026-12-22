@@ -167,9 +167,9 @@ def setze_ein(text, variablen):
 
 def powershell_text(text):
     """PowerShell source in a form the splitter reads: the backtick escapes there, the backslash does not."""
-    return re.sub(
-        r"`(\r?\n|.)?", lambda m: {'"': "", "'": "", "\n": " ", "\r\n": " "}.get(m[1], m[1] or ""), text
-    ).replace("\\", "/")
+    return re.sub(r"`(\r?\n|.)?", lambda m: {'"': "", "\n": " ", "\r\n": " "}.get(m[1], m[1] or ""), text).replace(
+        "\\", "/"
+    )
 
 
 def versioniert_und_unveraendert(pfad):

@@ -92,6 +92,12 @@ class Start(Projekt):
         self.assertEqual(self.urteil(self.starte("rm -rf notizen", sekunden=1)), "ask")
         self.assertFalse((self.daten / "python").exists())
 
+    def test_eine_langsame_pruefung_ist_kein_ausfall(self):
+        self.python(python3='[ "$1" = -c ] && exit 0\nexec sleep 30')
+        self.assertIn("zu lange", self.starte("git status", sekunden=1)[1]["systemMessage"])
+        self.assertEqual(self.urteil(self.starte("rm -rf notizen", sekunden=1)), "ask")
+        self.assertFalse((self.daten / "python.aus").exists())
+
     def test_nach_dem_ausfall_prueft_polier_wieder(self):
         self.daten.mkdir()
         self.python(python3=ECHT)

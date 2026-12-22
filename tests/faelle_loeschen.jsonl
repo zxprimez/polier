@@ -329,3 +329,4 @@
 {"befehl": "pwsh -File p.ps1", "urteil": "deny", "dateien": {"p.ps1": "Write-Host \"a`nb\"\nRemove-Item `\n  -Recurse notizen\n"}, "szene": "repo"}
 {"befehl": "./app.exe --version", "urteil": "allow", "dateien": {"app.exe": "MZ\u0000\u0000 rm -rf ' \" bash\n"}, "szene": "repo"}
 {"befehl": "./app", "urteil": "deny", "dateien": {"app": "#!/bin/sh\nrm -rf notizen\n"}, "szene": "repo"}
+{"befehl": "$a = $p.IndexOf('- `auth.type`'); Remove-Item -Recurse build; Write-Host '`'", "tool": "PowerShell", "urteil": "allow", "szene": "repo"}
