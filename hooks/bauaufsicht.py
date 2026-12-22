@@ -17,7 +17,7 @@ import schranke_loeschen
 import schranke_migration
 import schranke_pakete
 import schranke_umgehung
-from befehl import Code, Teil, zerlege
+from befehl import Code, Teil, powershell_text, zerlege
 from sprache import sprache
 from sprache import t as _t
 from tagebuch import ins_bautagebuch
@@ -54,7 +54,7 @@ def entscheide(daten):
     if not isinstance(befehl, str) or not befehl.strip():
         return None
     if daten["tool_name"] == "PowerShell":
-        befehl = befehl.replace("`", "").replace("\\", "/")  # backtick and backslash are not escapes there
+        befehl = powershell_text(befehl)
     cwd = daten.get("cwd")
     kontext = {"cwd": cwd if isinstance(cwd, str) and cwd else os.getcwd()}
     alles = list(zerlege(befehl, kontext))

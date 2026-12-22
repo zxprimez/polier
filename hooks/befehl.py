@@ -165,6 +165,13 @@ def setze_ein(text, variablen):
     return text
 
 
+def powershell_text(text):
+    """PowerShell source in a form the splitter reads: the backtick escapes there, the backslash does not."""
+    return re.sub(
+        r"`(\r?\n|.)?", lambda m: {'"': "", "'": "", "\n": " ", "\r\n": " "}.get(m[1], m[1] or ""), text
+    ).replace("\\", "/")
+
+
 def versioniert_und_unveraendert(pfad):
     """True if the file is in Git and has not been touched since the last commit."""
     ordner, name = os.path.dirname(pfad) or ".", os.path.basename(pfad)
@@ -508,8 +515,11 @@ def _eigenes(kontext, name):
 
 def _skript(name, kontext, tiefe):
     inhalt = None if _eigenes(kontext, name) else lies(kontext, name)
-    if inhalt is not None:
-        yield from zerlege(inhalt, kontext, tiefe + 1, herkunft=name)
+    if inhalt is None or "\0" in inhalt:
+        return  # ./target/debug/app.exe is a compiled program, not a script
+    if name.lower().endswith(".ps1"):
+        inhalt = powershell_text(inhalt)
+    yield from zerlege(inhalt, kontext, tiefe + 1, herkunft=name)
 
 
 def _innere(teil, kontext, tiefe):
@@ -581,7 +591,7 @@ def _powershell(args, kontext, tiefe, teil):
                     herkunft=_t("unlesbarer -EncodedCommand", "unreadable -EncodedCommand"),
                 )
                 return
-            yield from zerlege(klar.replace("\\", "/"), kontext, tiefe + 1, teil.herkunft)
+            yield from zerlege(powershell_text(klar), kontext, tiefe + 1, teil.herkunft)
             return
         if a in ("-file", "-f") and rest:
             yield from _skript(rest[0], kontext, tiefe)

@@ -5,6 +5,7 @@ SessionStart and SubagentStart hook. The note about the plan costs about 50 toke
 .polier/grundriss.md. The project status from stand.py costs at most about 400 tokens and only appears if there are
 notes with a status (POLIER_STAND=aus turns it off). The code map from lageplan.py also costs at most about
 400 tokens and only appears in projects whose source files fit its limit (POLIER_LAGEPLAN=aus turns it off).
+Design decisions from .polier/entscheidungen.md come with the status, at most about 250 tokens.
 In return, Claude does not have to find and read plan, notes and structure itself, not even after the
 conversation has been compacted.
 
@@ -26,12 +27,13 @@ def an(name):
 
 
 def kontext(projekt):
-    """Project status and code map, depending on the settings."""
+    """Project status, design decisions and code map, depending on the settings."""
     teile = []
     if an("POLIER_STAND"):
+        from entscheidungen import entscheidungen
         from stand import stand
 
-        teile.append(stand(projekt))
+        teile += [stand(projekt), entscheidungen(projekt)]
     if an("POLIER_LAGEPLAN"):
         from lageplan import lageplan
 

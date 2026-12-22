@@ -31,6 +31,7 @@ ORDNER = ("", "docs", "notes", "notizen", ".polier")
 ENDUNGEN = (".md", ".mdx", ".txt")
 # Claude Code loads AGENTS.md and CLAUDE.md itself, the session start points to the Grundriss (plan) separately
 AUSGENOMMEN = {"agents.md", "claude.md", "license.md", "license.txt", "grundriss.md", "umfang.txt", "notizen.txt"}
+AUSGENOMMEN.add("entscheidungen.md")  # comes on its own, see entscheidungen.py
 NAME = re.compile(
     r"stand|status|todo|notiz|notes|plan|roadmap|handoff|uebergabe|übergabe|progress|fortschritt|offen|readme", re.I
 )

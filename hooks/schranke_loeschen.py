@@ -485,6 +485,47 @@ def pruefe_teil(teil):
     return None
 
 
+# Folders that the code has just created itself: the first argument of the call and what may stand behind "name ="
+EIGENER_TEMP = {
+    "js": (
+        re.compile(r"\b(?:rm|rmdir)(?:Sync)?\s*\(\s*([\w$]+)\s*,[^)]*recursive\s*:\s*true", re.S),
+        r"(?:await\s+)?(?:[\w$]+\.)*mkdtemp(?:Sync)?\s*\(",
+    ),
+    "python": (
+        re.compile(r"\brmtree\s*\(\s*(\w+)\s*[,)]"),
+        r"(?:[\w.]*\bPath\(\s*)?(?:tempfile\.)?mkdtemp\s*\(",
+    ),
+}
+
+
+def _nur_eigener_temp(kern, sprache, regel):
+    """True if every recursive deletion in the code hits a folder that the same code created with mkdtemp.
+
+    The name must get its value only there. As a parameter, loop variable or from destructuring it could be anything.
+    """
+    if sprache not in EIGENER_TEMP:
+        return False
+    aufruf, frisch = EIGENER_TEMP[sprache]
+    namen = [m.group(1) for m in aufruf.finditer(kern)]
+    if not namen or len(namen) != len(regel.findall(kern)):
+        return False
+    for name in set(namen):
+        n = rf"(?<![\w$.]){re.escape(name)}(?![\w$])"
+        gesetzt = re.findall(rf"{n}\s*(?::[^=\n;]+)?(?:[-+*/|&?]{{1,2}})?=(?![=>])", kern)
+        neu = re.findall(rf"(?:^|[;{{}}]|\b(?:const|let|var))\s*{n}\s*(?::[^=\n;]+)?=\s*{frisch}", kern, re.M)
+        anders = (
+            rf"(?:\bdef\s+\w+|\bfunction\b[^(]*|\blambda\b)\s*\(?[^()]*{n}",
+            rf"\([^()]*{n}[^()]*\)\s*=>",
+            rf"{n}\s*=>",
+            rf"{n}\s+(?:of|in)\b",
+            rf"\b(?:for|as)\s+[^:\n]*{n}",
+            rf"[\[{{][^\]}}=;]*{n}[^\]}}=;]*[\]}}]\s*=",
+        )
+        if not neu or len(neu) != len(gesetzt) or any(re.search(a, kern) for a in anders):
+            return False
+    return True
+
+
 def pruefe_code(code):
     """Deletion in embedded code: the target cannot be checked, so a human decides.
 
@@ -493,7 +534,7 @@ def pruefe_code(code):
     """
     kern = ohne_zeichenketten(code.text)
     for regel, grund in CODE.get(code.sprache) or [m for liste in CODE.values() for m in liste]:
-        if regel.search(kern):
+        if regel.search(kern) and not _nur_eigener_temp(kern, code.sprache, regel):
             return "ask", f"{grund} ({code.herkunft})"
     if STARTET_BEFEHLE.search(kern):
         for regel, grund in CODE_ALLE:

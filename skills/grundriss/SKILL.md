@@ -14,6 +14,8 @@ You settle an idea before anything is built. The result is `.polier/grundriss.md
    If it is about existing code (bug, refactoring, extension), use the short form: Goal · Current (what happens today and where in the code; really read the files you name first, do not guess paths) · Target · Stays unchanged · Out of scope · Done. Template `vorlagen/aenderung.en.md`. For a bug, the task includes a test that shows it and is red before the fix. The existing tests for "Stays unchanged" belong in the acceptance check. Roles, flows and data are dropped.
    Mark every assumption with "(assumption)". End with at most three questions, only about what you cannot sensibly assume. If the idea shows no goal, ask only about that first.
 
+   If the look or operation of a screen is open, do not settle it in text: the plan names the screens, and after the yes `/polier:varianten` comes first for each of them.
+
 3. **Work in the answers.** Only follow up when an answer raises something new, then one question per message. Whatever stays open goes under "Open questions".
 
 4. **Write.** First create the empty file `.polier/grundriss.entwurf`: as long as it exists, the acceptance hook waits, because nothing has been built yet. Then:
@@ -28,6 +30,7 @@ You settle an idea before anything is built. The result is `.polier/grundriss.md
      !.polier/umfang.txt
      !.polier/skizze.json
      !.polier/kolonne.md
+     !.polier/entscheidungen.md
      ```
 
 5. **Check.** Run `python3 statik.py <project folder>` from the neighbouring folder `../statik/` (`python` on Windows) and fix what the script reports.

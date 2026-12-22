@@ -41,7 +41,7 @@ AUSGANG = {
 }
 
 
-HOOK = re.compile(r"/hooks/(\w+)\.py")
+HOOK = re.compile(r"/hooks/(?:start\.sh\\?\"? )?(\w+)(?:\.py| \d)")  # up to 1.14 the records hold hooks/x.py
 VERDRAHTET = json.loads((REPO / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
 HOOKS = set(HOOK.findall(json.dumps(VERDRAHTET)))
 OHNE_NAMEN = "command hook"  # what the desktop app calls a hook in the record, only claude -p writes the command

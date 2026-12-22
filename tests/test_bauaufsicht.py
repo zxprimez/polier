@@ -146,22 +146,30 @@ class Fallsammlungen(unittest.TestCase):
             os.mkdir(cls.szenen[name])
             baue_szene(name, cls.szenen[name])
 
-    def test_alle_faelle(self):
-        dateien = sorted((WURZEL / "tests").glob("faelle_*.jsonl"))
-        self.assertTrue(dateien)
-        for datei in dateien:
-            faelle = [json.loads(z) for z in datei.read_text(encoding="utf-8").splitlines() if z.strip()]
-            with self.subTest(sammlung=datei.name, anzahl=len(faelle)):
-                self.assertGreaterEqual(len(faelle), MINDESTENS)
-            for nummer, fall in enumerate(faelle, 1):
-                with self.subTest(sammlung=datei.name, nummer=nummer, befehl=fall["befehl"]):
-                    if fall.get("szene") and not any(fall.get(k) for k in ("dateien", "git", "aenderungen")):
-                        ergebnis, schranke, grund = urteil(fall, self.szenen[fall["szene"]])
-                    else:
-                        with tempfile.TemporaryDirectory() as ordner:
-                            baue_ordner(fall, ordner, self.szenen)
-                            ergebnis, schranke, grund = urteil(fall, ordner)
-                    self.assertEqual(ergebnis, fall["urteil"], f"{schranke}: {grund}")
+    def pruefe_sammlung(self, name):
+        datei = WURZEL / "tests" / f"faelle_{name}.jsonl"
+        faelle = [json.loads(z) for z in datei.read_text(encoding="utf-8").splitlines() if z.strip()]
+        self.assertGreaterEqual(len(faelle), MINDESTENS)
+        for nummer, fall in enumerate(faelle, 1):
+            with self.subTest(sammlung=name, nummer=nummer, befehl=fall["befehl"]):
+                if fall.get("szene") and not any(fall.get(k) for k in ("dateien", "git", "aenderungen")):
+                    ergebnis, schranke, grund = urteil(fall, self.szenen[fall["szene"]])
+                else:
+                    with tempfile.TemporaryDirectory() as ordner:
+                        baue_ordner(fall, ordner, self.szenen)
+                        ergebnis, schranke, grund = urteil(fall, ordner)
+                self.assertEqual(ergebnis, fall["urteil"], f"{schranke}: {grund}")
+
+
+def _test_fuer(name):
+    return lambda self: self.pruefe_sammlung(name)
+
+
+# One test per collection, so that they can run at the same time: python -m unittest test_bauaufsicht -k faelle_deploy
+SAMMLUNGEN = sorted(d.stem for d in (WURZEL / "tests").glob("faelle_*.jsonl"))
+assert SAMMLUNGEN, "no case collections found"
+for _name in SAMMLUNGEN:
+    setattr(Fallsammlungen, f"test_{_name}", _test_fuer(_name[len("faelle_") :]))
 
 
 class Schreibweise(unittest.TestCase):

@@ -310,3 +310,22 @@
 {"befehl": "foreach ($j in 'notizen') { Remove-Item -Recurse -Force $j.w }", "urteil": "ask", "szene": "repo", "tool": "PowerShell"}
 {"befehl": "foreach ($p in 'build','notizen') { if (Test-Path $p) { Remove-Item -Recurse -Force $p } }", "urteil": "ask", "szene": "repo", "tool": "PowerShell"}
 {"befehl": "foreach ($p in (Get-ChildItem -Directory)) { Remove-Item -Recurse -Force $p }", "urteil": "ask", "szene": "repo", "tool": "PowerShell"}
+{"befehl": "node a.mjs", "urteil": "allow", "dateien": {"a.mjs": "import { mkdtempSync, rmSync } from 'node:fs';\nconst temp = mkdtempSync(join(tmpdir(), 'x-'));\ntry { run(); } finally { rmSync(temp, { recursive: true, force: true }); }\n"}, "szene": "repo"}
+{"befehl": "node a.mjs", "urteil": "allow", "dateien": {"a.mjs": "let dir;\ndir = await fs.mkdtemp(join(tmpdir(), 'x-'));\nif (dir) await fs.rm(dir, { recursive: true });\n"}, "szene": "repo"}
+{"befehl": "node a.mjs", "urteil": "ask", "dateien": {"a.mjs": "import { mkdtempSync, rmSync } from 'node:fs';\nconst temp = mkdtempSync('x');\nrmSync(temp, { recursive: true });\nrmSync(ziel, { recursive: true });\n"}, "szene": "repo"}
+{"befehl": "node a.mjs", "urteil": "ask", "dateien": {"a.mjs": "import { mkdtempSync, rmSync } from 'node:fs';\nlet temp = mkdtempSync('x');\ntemp = process.cwd();\nrmSync(temp, { recursive: true });\n"}, "szene": "repo"}
+{"befehl": "node a.mjs", "urteil": "ask", "dateien": {"a.mjs": "import { mkdtempSync, rmSync } from 'node:fs';\nconst temp = mkdtempSync('x');\nfunction weg(temp) { rmSync(temp, { recursive: true }); }\nweg('notizen');\n"}, "szene": "repo"}
+{"befehl": "node a.mjs", "urteil": "ask", "dateien": {"a.mjs": "import { mkdtempSync, rmSync } from 'node:fs';\nconst temp = mkdtempSync('x');\n['notizen'].forEach((temp) => rmSync(temp, { recursive: true }));\n"}, "szene": "repo"}
+{"befehl": "node a.mjs", "urteil": "ask", "dateien": {"a.mjs": "import { mkdtempSync, rmSync } from 'node:fs';\n{ const temp = mkdtempSync('x'); }\nfor (const temp of ['notizen']) rmSync(temp, { recursive: true });\n"}, "szene": "repo"}
+{"befehl": "node a.mjs", "urteil": "ask", "dateien": {"a.mjs": "import { mkdtempSync, rmSync } from 'node:fs';\n{ const temp = mkdtempSync('x'); }\nconst { temp } = config;\nrmSync(temp, { recursive: true });\n"}, "szene": "repo"}
+{"befehl": "node a.mjs", "urteil": "ask", "dateien": {"a.mjs": "import { mkdtempSync, rmSync } from 'node:fs';\nconst temp = mkdtempSync('x');\nrmSync('notizen', { recursive: true });\n"}, "szene": "repo"}
+{"befehl": "python a.py", "urteil": "allow", "dateien": {"a.py": "import shutil, tempfile\nd = tempfile.mkdtemp()\ntry:\n    lauf(d)\nfinally:\n    shutil.rmtree(d, ignore_errors=True)\n"}, "szene": "repo"}
+{"befehl": "python a.py", "urteil": "allow", "dateien": {"a.py": "import shutil, tempfile\nd = Path(tempfile.mkdtemp())\nshutil.rmtree(d)\n"}, "szene": "repo"}
+{"befehl": "python a.py", "urteil": "ask", "dateien": {"a.py": "import shutil, tempfile\nd = tempfile.mkdtemp()\nd = 'notizen'\nshutil.rmtree(d)\n"}, "szene": "repo"}
+{"befehl": "python a.py", "urteil": "ask", "dateien": {"a.py": "import shutil, tempfile\nd = tempfile.mkdtemp()\ndef weg(d):\n    shutil.rmtree(d)\nweg('notizen')\n"}, "szene": "repo"}
+{"befehl": "python a.py", "urteil": "ask", "dateien": {"a.py": "import shutil, tempfile\nd = tempfile.mkdtemp()\nfor d in ['notizen']:\n    shutil.rmtree(d)\n"}, "szene": "repo"}
+{"befehl": "python a.py", "urteil": "ask", "dateien": {"a.py": "import shutil, tempfile\nd = tempfile.mkdtemp()\na, d = 1, 'notizen'\nshutil.rmtree(d)\n"}, "szene": "repo"}
+{"befehl": "pwsh -File p.ps1", "urteil": "allow", "dateien": {"p.ps1": "Write-Host \"Fertig:`n`\"$x`\"\"\nGet-ChildItem `\n  src\n"}, "szene": "repo"}
+{"befehl": "pwsh -File p.ps1", "urteil": "deny", "dateien": {"p.ps1": "Write-Host \"a`nb\"\nRemove-Item `\n  -Recurse notizen\n"}, "szene": "repo"}
+{"befehl": "./app.exe --version", "urteil": "allow", "dateien": {"app.exe": "MZ\u0000\u0000 rm -rf ' \" bash\n"}, "szene": "repo"}
+{"befehl": "./app", "urteil": "deny", "dateien": {"app": "#!/bin/sh\nrm -rf notizen\n"}, "szene": "repo"}

@@ -84,9 +84,9 @@ class Betrieb(unittest.TestCase):
 
     def test_dauer_der_hooks_aus_den_protokollen(self):
         def anhang(name, ms, aufruf, **mehr):
-            befehl = (
-                f'python3 "${{CLAUDE_PLUGIN_ROOT}}/hooks/{name}.py" || python "${{CLAUDE_PLUGIN_ROOT}}/hooks/{name}.py"'
-            )
+            befehl = f'sh "${{CLAUDE_PLUGIN_ROOT}}/hooks/start.sh" {name} 10'
+            if aufruf == "a1":  # up to version 1.14
+                befehl = f'python3 "${{CLAUDE_PLUGIN_ROOT}}/hooks/{name}.py" || python "x"'
             hook = {"type": "hook_success", "command": befehl, "durationMs": ms, "toolUseID": aufruf, **mehr}
             return {
                 "type": "attachment",

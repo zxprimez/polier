@@ -48,6 +48,7 @@ Claude fixes the error before you see any of it.
 | --- | --- | --- | --- |
 | Plan | **Grundriss** (the plan) | `/polier:grundriss` | A complete draft in one message, assumptions marked, at most three questions. Result: `.polier/grundriss.md` (goal, roles, flows, rules, what is out of scope) and `.polier/abnahme.yaml` (commands that must pass). For work on existing code there is a short form: current behaviour, target and what stays unchanged. Nothing is built until you say yes. |
 | Plan | **Skizze** (sketch) | `/polier:skizze` | A clickable flow with all steps and error cases as a single HTML file. Claude only describes the flows, a script builds the page. |
+| Plan | **Varianten** (design variants) | `/polier:varianten`, also by itself | For new or reworked UI: two to three working variants on one demo page, then Claude stops and you choose. The choice, the rejected variants and your reason go to `.polier/entscheidungen.md` in the main checkout. Every later session, subagent and Git worktree gets rules and latest decisions at the start, at most about 250 tokens. When several choices show the same pattern, Claude proposes a rule; it only counts after your yes. |
 | Plan | **Statik** (plan check) | `/polier:statik` | Checks the plan for gaps: roles without permissions, flows without an error case, rules without a test, acceptance commands that are always green. For a change to existing code also whether the files the plan relies on exist. |
 | Build | **Bauaufsicht** (command guard) | automatic | Six gates check every Bash and PowerShell command before it runs. |
 | Build | **Schreibschutz** (write guard) | automatic | Asks before Claude overwrites `.env`, key files, committed acceptance criteria or committed migrations. Also asks before a test is skipped (`skip`, `xfail`, `.only`, `@Disabled`) or a check in CI and Git hooks may fail (`continue-on-error: true`, `|| true`). And before Claude changes a Polier setting directly in a `.claude/settings.json`. |
@@ -81,7 +82,7 @@ The yardstick is not whether a command looks dangerous, but whether its damage c
 | **Pakete** (packages) | Installs without a name (`npm install`, `pip install -r …`), packages from the project's manifest or lockfile, common packages, paths and Git sources. | | `npm install`, `pnpm add`, `yarn add`, `bun add`, `pip install`, `uv add`, `poetry add`, `pipx install` with a package that the project does not use yet and that is not among the common ones. Language models invent package names, and whoever registers such a name runs their own code when it is installed. |
 | **Bypass** (`Umgehung`) | Commits and pushes where the project's hooks run. | | `--no-verify`, `HUSKY=0`, `LEFTHOOK=0` or `SKIP=…` before `git commit`, `push`, `merge` and `rebase`, and a `core.hooksPath` that points nowhere. If a check fails, skipping it is the fastest way to a green commit, and the error is then committed. |
 
-The gates also read what is inside nested commands: `bash -c`, `$(…)`, `eval`, `pwsh -Command`, `-EncodedCommand`, `cmd /c`, `wsl`, blocks such as `if …; then …; fi` and `{ … }`, text that `echo` passes on to a shell, heredocs, PowerShell here-strings, new script files and code in `python -c` or `node -e`. Variables from the same line are resolved (`S=build; rm -rf "$S"`). Committed, unchanged scripts in your project count as intended. Commands that are only decoded from base64 at run time are stopped.
+The gates also read what is inside nested commands: `bash -c`, `$(…)`, `eval`, `pwsh -Command`, `-EncodedCommand`, `cmd /c`, `wsl`, blocks such as `if …; then …; fi` and `{ … }`, text that `echo` passes on to a shell, heredocs, PowerShell here-strings, new script files and code in `python -c` or `node -e`. Code that only deletes folders it has just created with `mkdtemp` runs without a prompt. Variables from the same line are resolved (`S=build; rm -rf "$S"`). Committed, unchanged scripts in your project count as intended. Commands that are only decoded from base64 at run time are stopped.
 
 ### Settings
 
@@ -96,7 +97,7 @@ In `.claude/settings.json`, under `env`. By hand or with `/polier:einrichtung`, 
 | `POLIER_GUTACHTER_AB` | From how many changed lines the reviewer checks (default 150, `0` turns it off) |
 | `POLIER_AGENTEN_MAX` | After how many subagents per session Polier asks (default 10, `0` turns the budget off). The crew (Kolonne) is exempt. |
 | `POLIER_KONTEXT_AB` | From how many tokens of context Polier suggests a fresh start at the end of a turn (default 300000, `0` turns the hint off) |
-| `POLIER_STAND` | `aus` turns off the project status from notes at session start |
+| `POLIER_STAND` | `aus` turns off the project status from notes and the design decisions at session start |
 | `POLIER_LAGEPLAN` | `aus` turns off the code map, including the one chosen for the task |
 | `POLIER_SUBAGENTEN` | `aus`: subagents get nothing from Polier at start |
 | `POLIER_SUBAGENTEN_MODELL` | `haiku`, `sonnet` or `opus`: subagents without a model setting start on this model when the session runs on a more expensive one. Without the setting they inherit the session's model |
@@ -111,7 +112,7 @@ Polier looks for the project status in Markdown and text files in the project fo
 
 Short answer: the guard rails work as tested, the benefit over a well-written `CLAUDE.md` is not proven. The full measurements, including the ones that speak against Polier, are in [docs/evidence.md](docs/evidence.md).
 
-- **The gates are tested** with 1,377 cases, including attempts to get around them and commands that only look dangerous.
+- **The gates are tested** with 1,396 cases, including attempts to get around them and commands that only look dangerous.
 - **They were tuned on real use.** Replayed over 75,093 real commands, the first version intervened 22 times a day, almost always wrongly. The rules were rewritten around one question: can the damage be undone?
 - **On small tasks it costs almost nothing and saves the odd correction round.** With hidden criteria, 10 of 10 runs were green at once with Polier and 8 of 10 without. A second measurement gave 20 of 20 and 19 of 20. The differences are not statistically established.
 - **A hint does as well on these tasks.** Three lines in `CLAUDE.md` that point to plan, acceptance check and scope also gave 20 of 20. What Polier adds is stopping Claude when it ignores the hint, and that never happened in the measurements.
@@ -121,6 +122,8 @@ Short answer: the guard rails work as tested, the benefit over a well-written `C
 
 Polier is a guard rail, not a safe.
 
+- If Python does not start or hangs, Polier pauses instead of blocking your work and tells you so. Until then the command guard only looks for a list of risky words (`rm -r`, `reset --hard`, `push --force`, `publish` and the like) and asks. Acceptance check, write guard and evidence check are off during that time. After two minutes Polier tries again.
+- The design variants are new. Whether recorded decisions make later drafts better has not been measured.
 - It only detects what it can read. Programs with their own delete routines and keys without a fixed pattern, such as an arbitrary password, slip through.
 - It does not check commands that you type yourself in the session with `!`.
 - An independent code review of version 1.10 found 20 gaps. Most are closed, but these remain open: renamed imports (`from shutil import rmtree as r`), `os.system` with Windows commands, .NET calls in PowerShell, `Get-ChildItem … | Remove-Item`, Git aliases with a shell command, `aws s3api`, and loops whose values are not on the line (`for d in */`, `foreach ($j in $jobs)`): there it asks. Loops over a fixed list are resolved. Anyone who wants to get around the acceptance check can change `.polier/abnahme.yaml` via the shell instead of an edit.
@@ -147,7 +150,8 @@ Polier is a guard rail, not a safe.
 ## Requirements
 
 - Claude Code from v2.1.295
-- Python 3.9 or newer as `python3` or `python`. Standard library only, no packages.
+- Python 3.9 or newer. Polier looks for `python3`, `python`, `python3.14` to `python3.9` and `py` and skips the placeholders of the Microsoft Store. Standard library only, no packages.
+- A POSIX shell (`sh`). On Windows, Git for Windows brings it.
 - `git`
 
 To try it without installing: `git clone https://github.com/zxprimez/polier.git`, then `claude --plugin-dir ./polier`. In the session, `/hooks` shows the Polier hooks.
@@ -165,7 +169,7 @@ Every false alarm and every gap found becomes a new case in `tests/faelle_<schra
 
 ## Status
 
-Version 1.14. All building blocks listed above are done. Open: an output for Codex, measurement tasks where a hint in `CLAUDE.md` is not enough, and feedback from people who use Polier in real projects. Please report bugs and false alarms as an [issue](https://github.com/zxprimez/polier/issues), ideally with the command and the line from the Polier log.
+Version 1.15. All building blocks listed above are done. Open: an output for Codex, measurement tasks where a hint in `CLAUDE.md` is not enough, and feedback from people who use Polier in real projects. Please report bugs and false alarms as an [issue](https://github.com/zxprimez/polier/issues), ideally with the command and the line from the Polier log.
 
 ## License
 

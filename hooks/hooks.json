@@ -5,8 +5,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/sitzungsstart.py\" || python \"${CLAUDE_PLUGIN_ROOT}/hooks/sitzungsstart.py\"",
-            "timeout": 10
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/start.sh\" sitzungsstart 10",
+            "timeout": 20
           }
         ]
       }
@@ -16,8 +16,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/sitzungsstart.py\" || python \"${CLAUDE_PLUGIN_ROOT}/hooks/sitzungsstart.py\"",
-            "timeout": 10
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/start.sh\" sitzungsstart 10",
+            "timeout": 20
           }
         ]
       }
@@ -28,7 +28,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/bauaufsicht.py\" || python \"${CLAUDE_PLUGIN_ROOT}/hooks/bauaufsicht.py\"",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/start.sh\" bauaufsicht 10",
             "timeout": 20,
             "onFailure": "block"
           }
@@ -39,8 +39,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/schreibschutz.py\" || python \"${CLAUDE_PLUGIN_ROOT}/hooks/schreibschutz.py\"",
-            "timeout": 10
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/start.sh\" schreibschutz 10",
+            "timeout": 20
           }
         ]
       },
@@ -49,8 +49,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/agentenbudget.py\" || python \"${CLAUDE_PLUGIN_ROOT}/hooks/agentenbudget.py\"",
-            "timeout": 15
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/start.sh\" agentenbudget 12",
+            "timeout": 25
           }
         ]
       }
@@ -60,8 +60,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/komprimierung.py\" || python \"${CLAUDE_PLUGIN_ROOT}/hooks/komprimierung.py\"",
-            "timeout": 10
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/start.sh\" komprimierung 10",
+            "timeout": 20
           }
         ]
       }
@@ -71,7 +71,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/abnahme_stop.py\" || python \"${CLAUDE_PLUGIN_ROOT}/hooks/abnahme_stop.py\"",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/start.sh\" abnahme_stop 880",
             "timeout": 900
           }
         ]
