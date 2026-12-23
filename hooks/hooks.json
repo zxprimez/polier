@@ -29,7 +29,7 @@
           {
             "type": "command",
             "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/start.sh\" bauaufsicht 10",
-            "timeout": 20,
+            "timeout": 60,
             "onFailure": "block"
           }
         ]

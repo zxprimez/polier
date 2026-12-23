@@ -284,6 +284,8 @@ def _ziele(args):
 
 def _loeschen(teil, args, name):
     ziele = _ziele(ohne_umleitungen(args))
+    if not ziele and teil.quelle and all(bewerte_ziel(z, teil) is None for z in _ziele([teil.quelle])):
+        return None  # Get-ChildItem <harmless folder> | Remove-Item
     if not ziele:
         return "ask", _t(
             f"{name} löscht rekursiv, das Ziel kommt aus einer Pipeline und lässt sich nicht prüfen",
@@ -518,7 +520,8 @@ def _nur_eigener_temp(kern, sprache, regel):
             rf"\([^()]*{n}[^()]*\)\s*=>",
             rf"{n}\s*=>",
             rf"{n}\s+(?:of|in)\b",
-            rf"\b(?:for|as)\s+[^:\n]*{n}",
+            rf"\bfor\b[^;\n]*{n}[^;\n]*\b(?:of|in)\b",  # only the head: the body may use the folder
+            rf"\bas\s+[^:;\n]*{n}",
             rf"[\[{{][^\]}}=;]*{n}[^\]}}=;]*[\]}}]\s*=",
         )
         if not neu or len(neu) != len(gesetzt) or any(re.search(a, kern) for a in anders):

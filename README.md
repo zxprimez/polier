@@ -112,7 +112,7 @@ Polier looks for the project status in Markdown and text files in the project fo
 
 Short answer: the guard rails work as tested, the benefit over a well-written `CLAUDE.md` is not proven. The full measurements, including the ones that speak against Polier, are in [docs/evidence.md](docs/evidence.md).
 
-- **The gates are tested** with 1,397 cases, including attempts to get around them and commands that only look dangerous.
+- **The gates are tested** with 1,412 cases, including attempts to get around them and commands that only look dangerous.
 - **They were tuned on real use.** Replayed over 75,093 real commands, the first version intervened 22 times a day, almost always wrongly. The rules were rewritten around one question: can the damage be undone?
 - **On small tasks it costs almost nothing and saves the odd correction round.** With hidden criteria, 10 of 10 runs were green at once with Polier and 8 of 10 without. A second measurement gave 20 of 20 and 19 of 20. The differences are not statistically established.
 - **A hint does as well on these tasks.** Three lines in `CLAUDE.md` that point to plan, acceptance check and scope also gave 20 of 20. What Polier adds is stopping Claude when it ignores the hint, and that never happened in the measurements.

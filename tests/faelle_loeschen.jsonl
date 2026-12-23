@@ -330,3 +330,18 @@
 {"befehl": "./app.exe --version", "urteil": "allow", "dateien": {"app.exe": "MZ\u0000\u0000 rm -rf ' \" bash\n"}, "szene": "repo"}
 {"befehl": "./app", "urteil": "deny", "dateien": {"app": "#!/bin/sh\nrm -rf notizen\n"}, "szene": "repo"}
 {"befehl": "$a = $p.IndexOf('- `auth.type`'); Remove-Item -Recurse build; Write-Host '`'", "tool": "PowerShell", "urteil": "allow", "szene": "repo"}
+{"befehl": "node a.mjs", "urteil": "allow", "dateien": {"a.mjs": "import { mkdtemp, rm } from 'node:fs/promises';\nconst root = await mkdtemp(join(tmpdir(), 'x-'));\nfor (let i = 0; i < 9; i++) await writeFile(join(root, `${i}`), 'x');\nawait rm(root, { recursive: true, force: true });\n"}, "szene": "repo"}
+{"befehl": "node a.mjs", "urteil": "allow", "dateien": {"a.mjs": "import { mkdtemp, rm } from 'node:fs/promises';\nconst root = await mkdtemp(join(tmpdir(), 'x-'));\nfor (const f of liste) await cp(f, join(root, f));\nawait rm(root, { recursive: true });\n"}, "szene": "repo"}
+{"befehl": "node a.mjs", "urteil": "ask", "dateien": {"a.mjs": "import { mkdtemp, rm } from 'node:fs/promises';\nconst root = await mkdtemp(join(tmpdir(), 'x-'));\nfor (const [root, x] of [['notizen', 1]]) await rm(root, { recursive: true });\n"}, "szene": "repo"}
+{"befehl": "node a.mjs", "urteil": "ask", "dateien": {"a.mjs": "import { mkdtemp, rm } from 'node:fs/promises';\nconst root = await mkdtemp(join(tmpdir(), 'x-'));\nfor (const { a: root } of liste) await rm(root, { recursive: true });\n"}, "szene": "repo"}
+{"befehl": "node a.mjs", "urteil": "ask", "dateien": {"a.mjs": "import { mkdtemp, rm } from 'node:fs/promises';\nconst root = await mkdtemp(join(tmpdir(), 'x-'));\nfor await (const root of liste) await rm(root, { recursive: true });\n"}, "szene": "repo"}
+{"befehl": "python a.py", "urteil": "allow", "dateien": {"a.py": "import shutil, tempfile\nd = tempfile.mkdtemp()\nfor i in range(3): lege_an(d, i)\nshutil.rmtree(d)\n"}, "szene": "repo"}
+{"befehl": "python a.py", "urteil": "ask", "dateien": {"a.py": "import shutil, tempfile\nd = tempfile.mkdtemp()\nfor d, i in [('notizen', 1)]:\n    shutil.rmtree(d)\n"}, "szene": "repo"}
+{"befehl": "python a.py", "urteil": "ask", "dateien": {"a.py": "import shutil, tempfile\nd = tempfile.mkdtemp()\nwith ordner('notizen') as d:\n    shutil.rmtree(d)\n"}, "szene": "repo"}
+{"befehl": "Get-ChildItem build | ? Name -match '^usb-' | Remove-Item -Recurse -Force", "urteil": "allow", "tool": "PowerShell", "szene": "repo"}
+{"befehl": "Get-ChildItem build | Where-Object { $_.Length -gt 3 } | Remove-Item -Recurse -Force", "urteil": "allow", "tool": "PowerShell", "szene": "repo"}
+{"befehl": "Get-ChildItem notizen | Remove-Item -Recurse -Force", "urteil": "ask", "tool": "PowerShell", "szene": "repo"}
+{"befehl": "Get-ChildItem build -Name | Remove-Item -Recurse -Force", "urteil": "ask", "tool": "PowerShell", "szene": "repo"}
+{"befehl": "Get-ChildItem build; $x | Remove-Item -Recurse -Force", "urteil": "ask", "tool": "PowerShell", "szene": "repo"}
+{"befehl": "Get-ChildItem build | % { $_.Target } | Remove-Item -Recurse -Force", "urteil": "ask", "tool": "PowerShell", "szene": "repo"}
+{"befehl": "ls build | xargs rm -rf", "urteil": "ask", "szene": "repo"}

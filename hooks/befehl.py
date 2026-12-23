@@ -55,15 +55,21 @@ HEREDOC = re.compile(r"<<(-?)\s*(['\"]?)([A-Za-z_][\w.-]*)\2")
 HEREDOC_TEXT = re.compile(r"(<<-?\s*(['\"]?)([A-Za-z_][\w.-]*)\2[^\n]*\n).*?\n[ \t]*\3[ \t]*(?=\n|$)", re.S)
 
 
+# PowerShell only: ls x | xargs rm passes bare names, they would mean the working folder
+AUFLISTUNG = {"get-childitem", "gci"}
+FILTER = {"where-object", "where", "?", "sort-object", "sort"}  # pass the paths on unchanged
+
+
 class Teil:
     """A simple command. woerter is None if it cannot be read unambiguously."""
 
-    __slots__ = ("roh", "woerter", "prog", "cwd", "heredoc", "herkunft", "variablen")
+    __slots__ = ("roh", "woerter", "prog", "cwd", "heredoc", "herkunft", "variablen", "quelle")
 
     def __init__(self, roh, woerter, prog, cwd, heredoc="", herkunft="", variablen=None):
         self.roh, self.woerter, self.prog, self.cwd = roh, woerter, prog, cwd
         self.heredoc, self.herkunft = heredoc, herkunft
         self.variablen = {} if variablen is None else variablen
+        self.quelle = None  # the folder whose listing arrives through the pipe: Get-ChildItem x | Remove-Item
 
 
 class Code:
@@ -429,7 +435,7 @@ def zerlege(befehl, kontext, tiefe=0, herkunft=""):
     befehl = entrolle(befehl, variablen)
     variablen.update(sammle_variablen(befehl))
     teile, innen = zerlege_zeile(befehl)
-    offen, vorher, eingabe = "", None, ""
+    offen, vorher, eingabe, quelle = "", None, "", None
     for roh, heredoc in teile:
         marken = re.findall(r"POLIERHS(\d+)Z", roh)
         text = "\n".join(koerper[int(n)] for n in marken)
@@ -445,6 +451,11 @@ def zerlege(befehl, kontext, tiefe=0, herkunft=""):
             heredoc = eingabe  # echo "rm -rf x" | bash: the text is the program
         teil = Teil(roh, w, basis(w[0]) if w else "", kontext["cwd"], heredoc, herkunft, variablen)
         vorher, eingabe = teil.prog, " ".join(a for a in (w or [])[1:] if not a.startswith("-"))
+        if teil.prog in AUFLISTUNG:
+            nur_namen = any(a.lower().startswith("-n") for a in w)  # -Name lists bare names as well
+            quelle = w[1] if len(w) > 1 and not w[1].startswith("-") and not nur_namen else None
+        elif teil.prog not in FILTER and not roh.startswith("$_"):
+            teil.quelle, quelle = quelle, None
         yield teil
         if w:
             _merke_geschriebenes(teil, kontext)
