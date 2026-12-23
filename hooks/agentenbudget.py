@@ -3,7 +3,8 @@
 
 PreToolUse hook for the Agent tool. A fresh subagent does not know the conversation and has to read everything
 again; many of them are one of the biggest cost drivers. The hook counts the starts in the session transcript and
-asks at number GRENZE+1, 2*GRENZE+1 and so on. In between it stays silent.
+asks at number GRENZE+1, 2*GRENZE+1, 4*GRENZE+1 and so on, twice as far apart each time: whoever has allowed 20
+wants many. In between it stays silent.
 
 Of 887 real sessions only 56 started subagents at all (median 5, a few over 100). With a limit of 10 that came to
 about one question per working day. POLIER_AGENTEN_MAX changes the limit, 0 turns the hook off.
@@ -73,7 +74,8 @@ def rueckfrage(daten, projekt):
     if not maximum:
         return None
     nummer = bisherige_starts(daten.get("transcript_path"), daten.get("tool_use_id")) + 1
-    if nummer <= maximum or (nummer - 1) % maximum:
+    vielfaches, rest = divmod(nummer - 1, maximum)
+    if rest or not vielfaches or vielfaches & (vielfaches - 1):  # only 1, 2, 4, 8 … times the limit
         return None
     from abnahme_stop import pausiert
 

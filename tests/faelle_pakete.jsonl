@@ -367,3 +367,4 @@
 {"befehl": "npm install alias@npm:lodash", "urteil": "allow"}
 {"befehl": "npm install typen@npm:@types/node", "urteil": "allow"}
 {"befehl": "pnpm add react18@npm:react@18", "urteil": "allow"}
+{"befehl": "pip install faster-whisper", "urteil": "allow"}

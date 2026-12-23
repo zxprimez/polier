@@ -45,6 +45,7 @@ class Projekt(unittest.TestCase):
         pfad = self.projekt / name
         pfad.parent.mkdir(parents=True, exist_ok=True)
         pfad.write_text(inhalt, encoding="utf-8")
+        return pfad
 
     def commit(self):
         subprocess.run(["git", "add", "-A"], cwd=self.projekt, check=True, capture_output=True)

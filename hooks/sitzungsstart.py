@@ -12,11 +12,13 @@ conversation has been compacted.
 Subagents start without any of this and explore the project anew every time. So they get scope, project status and
 code map at the start (POLIER_SUBAGENTEN=aus turns that off). The reviewer is excluded: it should check the change
 cold.
+It also tidies up the session's environment file (entdopple_umgebung), so that Bash keeps starting in long sessions.
 Python standard library only.
 """
 
 import json
 import os
+import re
 import sys
 
 from sprache import t
@@ -26,9 +28,59 @@ def an(name):
     return os.environ.get(name, "an").lower() != "aus"
 
 
+# A line that only sets a fixed value: without $ and backticks, the order of such lines does not matter
+FESTER_EXPORT = re.compile(r"""export ([A-Za-z_]\w*)=(?:'[^']*'|"[^"$`\\]*"|[\w@%+:,./-])*""")
+
+
+def entdopple_umgebung(datei):
+    """Keeps only the last value per variable in the environment files of this session.
+
+    Hooks append to CLAUDE_ENV_FILE, and SessionStart also runs after every compaction. The Codex plugin (1.0.6) adds
+    the same three lines each time. After about 28 compactions Windows cannot start Bash any more. Files with
+    anything but fixed values stay as they are.
+    """
+    ordner = os.path.dirname(datei or "")
+    try:
+        namen = [n for n in os.listdir(ordner) if re.fullmatch(r"sessionstart-hook-\d+\.sh", n)] if ordner else []
+    except OSError:
+        return
+    for name in namen:
+        pfad = os.path.join(ordner, name)
+        try:
+            with open(pfad, encoding="utf-8", newline="") as f:
+                zeilen = [z for z in f.read().split("\n") if z.strip()]
+            treffer = [FESTER_EXPORT.fullmatch(z.rstrip("\r")) for z in zeilen]
+            if not all(treffer):
+                continue
+            letzte = {m[1]: z for m, z in zip(treffer, zeilen)}
+            if len(letzte) == len(zeilen):
+                continue
+            neu = f"{pfad}.polier"
+            with open(neu, "w", encoding="utf-8", newline="") as f:
+                f.write("\n".join(letzte.values()) + "\n")
+            os.replace(neu, pfad)
+        except (OSError, ValueError):
+            continue  # in use or unreadable: the next session start tries again
+
+
+def python_name():
+    """Tells Claude which Python runs when python3 and python are only placeholders. start.sh has found it out."""
+    try:
+        with open(os.path.join(os.environ["CLAUDE_PLUGIN_DATA"], "python"), encoding="utf-8") as f:
+            name = re.split(r"[/\\]", f.read().strip())[-1]
+    except (KeyError, OSError, ValueError):
+        return None
+    if not re.fullmatch(r"python3\.\d+|py", name):
+        return None
+    return t(
+        f"Hinweis von Polier: python und python3 starten auf diesem Rechner nicht, {name} schon.",
+        f"Note from Polier: python and python3 do not start on this computer, {name} does.",
+    )
+
+
 def kontext(projekt):
     """Project status, design decisions and code map, depending on the settings."""
-    teile = []
+    teile = [python_name()]
     if an("POLIER_STAND"):
         from entscheidungen import entscheidungen
         from stand import stand
@@ -124,6 +176,8 @@ def main():
         ereignis = "SubagentStart" if daten.get("hook_event_name") == "SubagentStart" else "SessionStart"
     except (ValueError, AttributeError):
         sys.exit(0)  # a note is no reason to hold up the session
+    if ereignis == "SessionStart":
+        entdopple_umgebung(os.environ.get("CLAUDE_ENV_FILE"))
     text = fuer_subagent(projekt, daten.get("agent_type")) if ereignis == "SubagentStart" else hinweis(projekt)
     if text:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": ereignis, "additionalContext": text}}))

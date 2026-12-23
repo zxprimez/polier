@@ -337,6 +337,15 @@ def _zweig_enthalten(cwd, zweig):
     return False
 
 
+def _anderswo(cwd, zweig):
+    """True if a tag or a remote branch of another name still holds the branch. origin/<zweig> does not count: when
+    tidying up it is often deleted in the same line, and other local branches could be next."""
+    refs = git(
+        cwd, "for-each-ref", "--contains", f"refs/heads/{zweig}", "--format=%(refname)", "refs/tags", "refs/remotes"
+    )
+    return refs[0] == 0 and any(not r.endswith("/" + zweig) or r.startswith("refs/tags/") for r in refs[1].split())
+
+
 def _breite_pfade(rest, cwd):
     """Paths that mean more than a single file: ., :/ or a folder. Naming single files is the way out
     that the gate itself suggests, so it stays allowed."""
@@ -439,12 +448,14 @@ def _git_befehl(teil):
                     f"git branch -D {zweig}: der Zweig existiert nicht mehr und lässt sich nicht einschätzen",
                     f"git branch -D {zweig}: the branch no longer exists and cannot be assessed",
                 )
-            if not _zweig_enthalten(cwd, zweig):
-                return "ask", _t(
+            if not _zweig_enthalten(cwd, zweig) and not _anderswo(cwd, zweig):
+                return _t(  # Claude can save it itself, so nobody has to wait for an answer
                     f"git branch -D {zweig}: der Zweig hat Inhalte, die in keinem Hauptzweig stecken. Wurde er "
-                    "auf dem Server gemergt, vorher 'git fetch' ausführen",
+                    "auf dem Server gemergt, vorher 'git fetch' ausführen. Sonst zuerst in einem eigenen Befehl "
+                    f"'git tag sicherung/{zweig} {zweig}', danach ist das Löschen erlaubt",
                     f"git branch -D {zweig}: the branch has content that is in no main branch. If it was merged "
-                    "on the server, run 'git fetch' first",
+                    "on the server, run 'git fetch' first. Otherwise run "
+                    f"'git tag backup/{zweig} {zweig}' in a command of its own, then deleting is allowed",
                 )
     if art == "stash":
         return "ask", _t(

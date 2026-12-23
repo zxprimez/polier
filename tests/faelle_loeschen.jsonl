@@ -171,8 +171,8 @@
 {"befehl": "ls | xargs rm -rf", "urteil": "ask", "szene": "repo"}
 {"befehl": "find . -name '*.txt' -delete", "urteil": "ask", "szene": "repo"}
 {"befehl": "git clean -fdx", "urteil": "ask", "szene": "repo"}
-{"befehl": "git branch -D offen", "urteil": "ask", "szene": "repo"}
-{"befehl": "git branch --delete --force offen", "urteil": "ask", "szene": "repo"}
+{"befehl": "git branch -D offen", "urteil": "deny", "szene": "repo"}
+{"befehl": "git branch --delete --force offen", "urteil": "deny", "szene": "repo"}
 {"befehl": "git push --force origin feat/x", "urteil": "ask", "szene": "repo"}
 {"befehl": "git push origin +feat/x", "urteil": "ask", "szene": "repo"}
 {"befehl": "git stash clear", "urteil": "ask", "szene": "repo"}
@@ -308,7 +308,7 @@
 {"befehl": "foreach ($p in 'build') { cmd /c \"rmdir /s /q `\"\\\\?\\$p`\"\"; \"$p exists=$(Test-Path $p)\" }", "urteil": "allow", "szene": "repo", "tool": "PowerShell"}
 {"befehl": "foreach ($j in $jobs) { Remove-Item -Recurse -Force $j.w }", "urteil": "ask", "szene": "repo", "tool": "PowerShell"}
 {"befehl": "foreach ($j in 'notizen') { Remove-Item -Recurse -Force $j.w }", "urteil": "ask", "szene": "repo", "tool": "PowerShell"}
-{"befehl": "foreach ($p in 'build','notizen') { if (Test-Path $p) { Remove-Item -Recurse -Force $p } }", "urteil": "ask", "szene": "repo", "tool": "PowerShell"}
+{"befehl": "foreach ($p in 'build','notizen') { if (Test-Path $p) { Remove-Item -Recurse -Force $p } }", "urteil": "deny", "szene": "repo", "tool": "PowerShell"}
 {"befehl": "foreach ($p in (Get-ChildItem -Directory)) { Remove-Item -Recurse -Force $p }", "urteil": "ask", "szene": "repo", "tool": "PowerShell"}
 {"befehl": "node a.mjs", "urteil": "allow", "dateien": {"a.mjs": "import { mkdtempSync, rmSync } from 'node:fs';\nconst temp = mkdtempSync(join(tmpdir(), 'x-'));\ntry { run(); } finally { rmSync(temp, { recursive: true, force: true }); }\n"}, "szene": "repo"}
 {"befehl": "node a.mjs", "urteil": "allow", "dateien": {"a.mjs": "let dir;\ndir = await fs.mkdtemp(join(tmpdir(), 'x-'));\nif (dir) await fs.rm(dir, { recursive: true });\n"}, "szene": "repo"}
@@ -345,3 +345,14 @@
 {"befehl": "Get-ChildItem build; $x | Remove-Item -Recurse -Force", "urteil": "ask", "tool": "PowerShell", "szene": "repo"}
 {"befehl": "Get-ChildItem build | % { $_.Target } | Remove-Item -Recurse -Force", "urteil": "ask", "tool": "PowerShell", "szene": "repo"}
 {"befehl": "ls build | xargs rm -rf", "urteil": "ask", "szene": "repo"}
+{"befehl": "foreach ($o in \"build\", \"node_modules\") { if (Test-Path \"$o\") { Remove-Item \"$o\" -Recurse } }", "urteil": "allow", "szene": "repo", "tool": "PowerShell"}
+{"befehl": "foreach ($o in \"build\", \"notizen\") { if (Test-Path \"$o\") { Remove-Item \"$o\" -Recurse } }", "urteil": "deny", "szene": "repo", "tool": "PowerShell"}
+{"befehl": "./x.cmd --help", "urteil": "allow", "szene": "repo", "dateien": {"x.cmd": "@echo off\r\nrem Runs the app's own command\r\nset \"X=C:\\Users\\a\\.x\"\r\n\"C:\\Program Files\\x.exe\" %*\r\n"}}
+{"befehl": "./x.cmd", "urteil": "deny", "szene": "repo", "dateien": {"x.cmd": "@echo off\r\nrem the app's own\r\n@rd /s /q notizen\r\n"}}
+{"befehl": "./x.bat", "urteil": "ask", "szene": "repo", "dateien": {"x.bat": "@echo off\r\nrmdir /s /q \"%ZIEL%\\x\"\r\n"}}
+{"befehl": "./x.cmd", "urteil": "deny", "szene": "repo", "dateien": {"x.cmd": "@echo off\r\nrem the app's own\r\nif exist notizen rd /s /q notizen\r\n"}}
+{"befehl": "./x.cmd", "urteil": "deny", "szene": "repo", "dateien": {"x.cmd": "@echo off\r\nif not \"%1\"==\"\" rd /s /q notizen\r\n"}}
+{"befehl": "./x.cmd", "urteil": "ask", "szene": "repo", "dateien": {"x.cmd": "@echo off\r\nfor %%i in (notizen) do rd /s /q %%i\r\n"}}
+{"befehl": "./x.cmd", "urteil": "deny", "szene": "repo", "dateien": {"x.cmd": "@echo off\r\nfor /f %%i in ('rd /s /q notizen') do echo %%i\r\n"}}
+{"befehl": "./x.cmd", "urteil": "deny", "szene": "repo", "dateien": {"x.cmd": "@echo off\r\ncall rd /s /q notizen\r\n"}}
+{"befehl": "./x.cmd", "urteil": "allow", "szene": "repo", "dateien": {"x.cmd": "@echo off\r\nif exist build rd /s /q build\r\n"}}

@@ -90,6 +90,7 @@ BEKANNT = {
         "pip setuptools wheel build twine virtualenv pipx uv poetry hatch hatchling flit pdm requests httpx urllib3 "
         "aiohttp certifi idna charset-normalizer numpy pandas scipy matplotlib seaborn plotly scikit-learn "
         "statsmodels sympy pillow opencv-python torch torchvision torchaudio tensorflow keras jax transformers "
+        "faster-whisper "
         "datasets tokenizers huggingface-hub accelerate sentence-transformers openai anthropic tiktoken langchain "
         "pytest pytest-cov pytest-asyncio pytest-mock pytest-xdist coverage tox nox hypothesis ruff black isort "
         "flake8 pylint mypy pyright pre-commit bandit flask django fastapi starlette uvicorn gunicorn jinja2 "

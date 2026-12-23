@@ -153,6 +153,24 @@ class Sitzungsstart(Projekt):
             self.assertIsNone(sitzungsstart.hinweis(str(self.projekt)))
         self.assertIn("Belege drucken", sitzungsstart.hinweis(str(self.projekt)))
 
+    def test_umgebungsdatei_waechst_nicht(self):
+        zeilen = "export A='1'\nexport P='C:\\x y\\it'\"'\"'s'\n"
+        datei = self.schreibe("env/sessionstart-hook-1.sh", zeilen * 28 + "export A='2'\n")
+        fremd = self.schreibe("env/sessionstart-hook-2.sh", 'export PATH="$PATH:/a"\n' * 2)
+        with mock.patch.dict(os.environ, {"CLAUDE_ENV_FILE": str(datei.parent / "sessionstart-hook-0.sh")}):
+            hook("sitzungsstart.py", {**self.eingabe, "hook_event_name": "SubagentStart"}, self.projekt)
+            self.assertEqual(datei.read_text("utf-8").count("\n"), 57)
+            hook("sitzungsstart.py", self.eingabe, self.projekt)
+        self.assertEqual(datei.read_text("utf-8"), zeilen.replace("A='1'", "A='2'"))
+        self.assertEqual(fremd.read_text("utf-8").count("\n"), 2)  # not a fixed value: stays as it is
+        self.assertEqual(len(list(datei.parent.iterdir())), 2)
+
+    def test_nennt_python_nur_wenn_der_uebliche_name_nicht_startet(self):
+        for pfad, erwartet in (("/usr/bin/python3", False), ("C:\\Apps\\python3.12\n", True), ("/x/rm -rf", False)):
+            self.schreibe("daten/python", pfad)
+            with mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": str(self.projekt / "daten")}):
+                self.assertEqual("python3.12 schon" in (sitzungsstart.hinweis(str(self.projekt)) or ""), erwartet, pfad)
+
 
 if __name__ == "__main__":
     unittest.main()

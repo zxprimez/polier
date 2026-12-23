@@ -113,7 +113,9 @@ FOR = re.compile(
 )
 _WERT_PS = r"'[^'\n]*'|\"[^\"$`\n]*\""  # PowerShell does not use the backslash as an escape character
 FOREACH = re.compile(
-    rf"\bforeach\s*\(\s*\$(\w+)\s+in\s+@?\(?((?:\s*(?:{_WERT_PS})\s*,?)+)\)?\s*\)\s*\{{([^{{}}]*)\}}", re.I
+    rf"\bforeach\s*\(\s*\$(\w+)\s+in\s+@?\(?((?:\s*(?:{_WERT_PS})\s*,?)+)\)?\s*\)\s*"
+    r"\{((?:[^{}]|\{[^{}]*\})*)\}",  # one block inside is fine: if (Test-Path $p) { … }
+    re.I,
 )
 MAX_DURCHLAEUFE = 20
 
@@ -524,12 +526,31 @@ def _eigenes(kontext, name):
     return pfad not in kontext.get("geschrieben", {}) and versioniert_und_unveraendert(pfad)
 
 
+_BATCH_VORSPANN = re.compile(
+    r"""\bif\s+(?:/i\s+)?(?:not\s+)?(?:(?:exist|defined|errorlevel)\s+(?:"[^"\n]*"|\S+)
+    |(?:"[^"\n]*"|[^\s="]+)\s*(?:==|\s(?:equ|neq|lss|leq|gtr|geq)\s)\s*(?:"[^"\n]*"|\S+))\s+
+    |\bfor\s[^\n(]*\bin\s*\(|\)\s*do\b|\belse\b|\bcall\s""",
+    re.I | re.X,
+)
+
+
+def batch_text(text):
+    """A .cmd or .bat file, readable for zerlege: commands behind if, for and call stand on a line of their own.
+
+    An apostrophe is not a quote there and the backslash no escape.
+    """
+    text = re.sub(r"(?im)^\s*@?(?:rem\b|::).*$|^\s*@|'", "", text).replace("\\", "/")
+    return _BATCH_VORSPANN.sub("\n", text)
+
+
 def _skript(name, kontext, tiefe):
     inhalt = None if _eigenes(kontext, name) else lies(kontext, name)
     if inhalt is None or "\0" in inhalt:
         return  # ./target/debug/app.exe is a compiled program, not a script
     if name.lower().endswith(".ps1"):
         inhalt = powershell_text(inhalt)
+    elif name.lower().endswith((".cmd", ".bat")):
+        inhalt = batch_text(inhalt)
     yield from zerlege(inhalt, kontext, tiefe + 1, herkunft=name)
 
 

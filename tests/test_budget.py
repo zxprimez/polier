@@ -48,8 +48,8 @@ class Agentenbudget(Projekt):
 
     def test_fragt_nur_an_den_schwellen(self):
         self.assertEqual(
-            [self.urteil(n) for n in (0, 9, 10, 11, 19, 20, 21, 30)],
-            ["allow"] * 2 + ["ask"] + ["allow"] * 2 + ["ask", "allow", "ask"],
+            [self.urteil(n) for n in (0, 9, 10, 11, 19, 20, 21, 30, 40, 60, 80)],
+            ["allow"] * 2 + ["ask"] + ["allow"] * 2 + ["ask", "allow", "allow", "ask", "allow", "ask"],
         )
 
     def test_eigene_grenze_und_abschalten(self):

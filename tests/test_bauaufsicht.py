@@ -188,6 +188,16 @@ class Schreibweise(unittest.TestCase):
                     self.assertEqual(urteil(fall, ordner)[0], "deny")
             self.assertEqual(urteil({"befehl": "rm -rf BUILD"}, ordner)[0], "allow")  # ignored stays allowed
 
+    def test_gesicherter_zweig_darf_weg(self):
+        with tempfile.TemporaryDirectory() as ordner:
+            baue_szene("repo", ordner)
+            fall = {"befehl": "git branch -D offen"}
+            git(ordner, "branch", "zweite", "offen")
+            git(ordner, "update-ref", "refs/remotes/origin/offen", "offen")
+            self.assertEqual(urteil(fall, ordner)[0], "deny")  # both could go in the same line
+            git(ordner, "tag", "sicherung/offen", "offen")
+            self.assertEqual(urteil(fall, ordner)[0], "allow")
+
     def test_fremde_formen_der_eingabe_stuerzen_nicht_ab(self):
         for daten in ({"tool_name": "Bash", "tool_input": ["rm"]}, {"tool_name": "Bash", "tool_input": None}):
             self.assertIsNone(bauaufsicht.entscheide(daten))
